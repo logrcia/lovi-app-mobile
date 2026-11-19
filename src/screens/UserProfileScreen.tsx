@@ -33,46 +33,6 @@ interface UserProfileScreenProps {
   onOpenMonetization?: () => void;
 }
 
-interface PreferenceRow {
-  id: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  background: string;
-  iconColor: string;
-  label: string;
-  value: string;
-  valueColor: string;
-}
-
-const PREFERENCES: PreferenceRow[] = [
-  {
-    id: 'notifications',
-    icon: 'notifications',
-    background: alpha(COLORS.butter, 0.25),
-    iconColor: COLORS.ink,
-    label: 'Recordatorios de vacunas y turnos',
-    value: 'Activo',
-    valueColor: COLORS.fucsia,
-  },
-  {
-    id: 'privacy',
-    icon: 'shield-checkmark',
-    background: alpha(COLORS.navy, 0.15),
-    iconColor: COLORS.navy,
-    label: 'Privacidad de la libreta sanitaria',
-    value: 'Solo dueño',
-    valueColor: alpha(COLORS.ink, 0.5),
-  },
-  {
-    id: 'export',
-    icon: 'download',
-    background: alpha(COLORS.orange, 0.2),
-    iconColor: COLORS.orange,
-    label: 'Descargar copia del diario (PDF)',
-    value: 'Listo',
-    valueColor: alpha(COLORS.ink, 0.5),
-  },
-];
-
 export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
   user,
   pets,
@@ -302,31 +262,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
           </Pressable>
         ) : null}
 
-        {/* Account & preferences — only for the current user */}
         {isMe ? (
           <View style={styles.accountSection}>
-            <Text style={styles.accountTitle}>Cuenta y Preferencias</Text>
-
-            <View style={styles.accountCard}>
-              {PREFERENCES.map((row, index) => (
-                <Pressable
-                  key={row.id}
-                  style={({ pressed }) => [
-                    styles.accountRow,
-                    index > 0 && styles.accountRowDivider,
-                    pressed && styles.accountRowPressed,
-                  ]}
-                >
-                  <View style={styles.accountRowLeft}>
-                    <View style={[styles.accountIcon, { backgroundColor: row.background }]}>
-                      <Ionicons name={row.icon} size={16} color={row.iconColor} />
-                    </View>
-                    <Text style={styles.accountLabel}>{row.label}</Text>
-                  </View>
-                  <Text style={[styles.accountValue, { color: row.valueColor }]}>{row.value}</Text>
-                </Pressable>
-              ))}
-            </View>
 
             <Pressable
               onPress={onSignOut}
