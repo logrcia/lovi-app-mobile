@@ -16,6 +16,7 @@ import { CreateAlbumModal } from '../components/CreateAlbumModal';
 import { LoviCard } from '../components/LoviCard';
 import { ManageAlbumMemoriesModal } from '../components/ManageAlbumMemoriesModal';
 import { ScheduleAppointmentModal } from '../components/ScheduleAppointmentModal';
+import { showMessage } from '../lib/feedback';
 import type { NewAlbumDraft } from '../lib/repositories/albums';
 import { Sticker } from '../components/Sticker';
 import {
@@ -698,12 +699,12 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
                             </View>
 
                             <Text style={styles.appointmentMeta}>
-                              {appointment.location} · {appointment.time} hs
+                              {appointment.location
+                                ? `${appointment.location} · ${appointment.time} hs`
+                                : `${appointment.time} hs`}
                             </Text>
                           </View>
                         </View>
-
-                        <Ionicons name="chevron-forward" size={16} color={alpha(COLORS.ink, 0.3)} />
                       </View>
                     );
                   })}
@@ -753,7 +754,14 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
           pet={pet}
           allPetMemories={petMemories}
           onToggleMemoryInAlbum={(memoryId: string, addToAlbum: boolean) =>
-            onToggleMemoryInAlbum(memoryId, addToAlbum, activeAlbum.id)
+            onToggleMemoryInAlbum(memoryId, addToAlbum, activeAlbum.id).catch(
+              (unknownError: unknown) => {
+                showMessage(
+                  addToAlbum ? 'No pudimos sumar el recuerdo' : 'No pudimos sacar el recuerdo',
+                  unknownError instanceof Error ? unknownError.message : 'Probá de nuevo.'
+                );
+              }
+            )
           }
         />
       ) : null}

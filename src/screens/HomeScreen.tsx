@@ -58,8 +58,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 }) => {
   const myPets = pets.filter((pet) => pet.isMine);
 
-  const owner = myPets[0]?.owner;
-  const ownerFirstName = owner?.name.split(' ')[0] ?? currentUserName?.split(' ')[0] ?? 'Abril';
+  // The signed-in profile's own name; with no name on the account the greeting is just "Hola".
+  const ownerFirstName = (currentUserName ?? myPets[0]?.owner.name ?? '').trim().split(' ')[0];
 
   /**
    * The bell sits outside the scroll view, so it stays pinned to the top-right corner while the
@@ -139,8 +139,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               tu diario social
             </Sticker>
             <Text style={styles.greeting}>
-              {'Hola, '}
-              <Text style={styles.greetingName}>{ownerFirstName}</Text>
+              {ownerFirstName ? 'Hola, ' : 'Hola'}
+              {ownerFirstName ? (
+                <Text style={styles.greetingName}>{ownerFirstName}</Text>
+              ) : null}
             </Text>
           </View>
 
@@ -227,7 +229,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* Closing note */}
       <View style={styles.footerCard}>
-        <Text style={styles.footerText}>bajá para seguir loviando…</Text>
+        <Text style={styles.footerText}>llegaste al final del diario</Text>
       </View>
     </ScrollView>
   );

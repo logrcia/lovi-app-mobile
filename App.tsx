@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddPetModal, type NewPetDraft } from './src/components/AddPetModal';
@@ -7,15 +15,6 @@ import { BottomTabBar } from './src/components/BottomTabBar';
 import { ConfirmModal } from './src/components/ConfirmModal';
 import { MemoryCommentsModal } from './src/components/MemoryCommentsModal';
 import { ToastHost } from './src/components/ToastHost';
-import {
-  CURRENT_USER,
-  INITIAL_ALBUMS,
-  INITIAL_APPOINTMENTS,
-  INITIAL_CALENDAR_EVENTS,
-  INITIAL_MEMORIES,
-  INITIAL_PETS,
-  INITIAL_VACCINES,
-} from './src/data/mockData';
 import { signOut } from './src/lib/auth/actions';
 import { useSession } from './src/lib/auth/useSession';
 import { showMessage } from './src/lib/feedback';
@@ -27,6 +26,7 @@ import { createAlbum, setMemoryAlbum, type NewAlbumDraft } from './src/lib/repos
 import { createAppointment, createVaccine } from './src/lib/repositories/care';
 import { setPetFollowing } from './src/lib/repositories/follows';
 import { setMemoryLiked } from './src/lib/repositories/likes';
+import { EMPTY_AVATAR } from './src/lib/repositories/loviData';
 import { createMemory, deleteMemory, type NewMemoryDraft } from './src/lib/repositories/memories';
 import { createPet, updatePet } from './src/lib/repositories/pets';
 import { AuthScreen } from './src/screens/AuthScreen';
@@ -39,7 +39,7 @@ import { MonetizationScreen } from './src/screens/MonetizationScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { PetProfileScreen } from './src/screens/PetProfileScreen';
 import { UserProfileScreen } from './src/screens/UserProfileScreen';
-import { alpha, COLORS } from './src/theme';
+import { alpha, COLORS, FONTS, RADIUS, SCREEN_PADDING, TEXT } from './src/theme';
 import type {
   Album,
   Appointment,
@@ -51,9 +51,6 @@ import type {
   UserProfile,
   Vaccine,
 } from './src/types';
-
-/** The design is anchored to 22 October 2026 ("hoy" in the reference). */
-const DESIGN_TODAY = '2026-10-22';
 
 const MONTHS_ES: Record<string, number> = {
   ene: 0,
@@ -99,18 +96,20 @@ const EXPLORE_REFRESH_MS = 30_000;
 function AppShell({ profileId }: { profileId: string }) {
   const insets = useSafeAreaInsets();
 
-  // Data
-  const [pets, setPets] = useState<Pet[]>(INITIAL_PETS);
-  const [memories, setMemories] = useState<LoviMemory[]>(INITIAL_MEMORIES);
-  const [albums, setAlbums] = useState<Album[]>(INITIAL_ALBUMS);
-  const [vaccines, setVaccines] = useState<Vaccine[]>(INITIAL_VACCINES);
-  const [appointments, setAppointments] = useState<Appointment[]>(INITIAL_APPOINTMENTS);
-  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>(INITIAL_CALENDAR_EVENTS);
+  // Data. Starts empty: nothing is shown until Postgres answers, so a real account never sees
+  // sample pets or memories, not even for a frame.
+  const [pets, setPets] = useState<Pet[]>([]);
+  const [memories, setMemories] = useState<LoviMemory[]>([]);
+  const [albums, setAlbums] = useState<Album[]>([]);
+  const [vaccines, setVaccines] = useState<Vaccine[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
 
   // Navigation
   const [screen, setScreen] = useState<ScreenType>('home');
-  const [selectedPetId, setSelectedPetId] = useState<string>(INITIAL_PETS[0].id);
-  const [viewedUser, setViewedUser] = useState<UserProfile>(CURRENT_USER);
+  const [selectedPetId, setSelectedPetId] = useState<string>('');
+  /** The profile on screen; `null` means your own. */
+  const [viewedUserState, setViewedUser] = useState<UserProfile | null>(null);
   const [userProfileReturn, setUserProfileReturn] = useState<ScreenType>('petProfile');
   const [petProfileReturn, setPetProfileReturn] = useState<MainTab>('home');
   const [isAddPetModalOpen, setIsAddPetModalOpen] = useState(false);
@@ -121,8 +120,6 @@ function AppShell({ profileId }: { profileId: string }) {
   const [commentsMemory, setCommentsMemory] = useState<LoviMemory | null>(null);
 
   // ——— Remote data ——————————————————————————————————————————————
-  // Starts from the fixtures so the first frame already has the editorial layout, then
-  // swaps everything for what Postgres actually holds.
   const remote = useLoviData(profileId);
   const unread = useUnreadNotifications(profileId);
   // Ads load the first time the feed is on screen, so the location prompt shows up in context.
@@ -140,10 +137,19 @@ function AppShell({ profileId }: { profileId: string }) {
   }, [profileId]);
 
   /**
-   * The signed-in profile. `CURRENT_USER` is only the pre-load placeholder for the first
-   * frame; the moment the profile row arrives it is replaced by the real account.
+   * The signed-in profile. Screens only render once `remote.data` exists, so this placeholder
+   * (built from the session id, with no invented name or bio) never reaches the UI.
    */
-  const currentUser = remote.data?.currentUser ?? CURRENT_USER;
+  const currentUser: UserProfile = remote.data?.currentUser ?? {
+    id: profileId,
+    name: '',
+    handle: '',
+    bio: '',
+    avatar: EMPTY_AVATAR,
+    location: '',
+    joinedDate: '',
+  };
+  const viewedUser = viewedUserState ?? currentUser;
 
   useEffect(() => {
     if (remote.status !== 'ready' || !remote.data) return;
@@ -159,9 +165,7 @@ function AppShell({ profileId }: { profileId: string }) {
     // owner's profile may be open. Only the first load and your own profile take the fresh row;
     // anyone else's profile stays on screen.
     setViewedUser((previous) =>
-      previous.id === CURRENT_USER.id || previous.id === data.currentUser.id
-        ? data.currentUser
-        : previous
+      previous === null || previous.id === data.currentUser.id ? null : previous
     );
     setSelectedPetId((previous) => {
       if (data.pets.some((pet) => pet.id === previous)) return previous;
@@ -260,38 +264,40 @@ function AppShell({ profileId }: { profileId: string }) {
   const openOwnerProfile = useCallback(
     (owner: Pet['owner']) => {
       if (owner.id === currentUser.id) {
-        setViewedUser(currentUser);
+        setViewedUser(null);
       } else {
-        setViewedUser({
-          id: owner.id,
-          name: owner.name,
-          handle: owner.handle,
-          avatar: owner.avatar,
-          bio: 'Cuidando y documentando los momentos de sus mascotas en Lovi.',
-          location: 'Buenos Aires',
-          joinedDate: 'En Lovi desde 2026',
-        });
+        // The real profile row when it is loaded; otherwise only what the pet card knows,
+        // with no invented bio or city.
+        const profile = remote.data?.profiles.find((candidate) => candidate.id === owner.id);
+        setViewedUser(
+          profile ?? {
+            id: owner.id,
+            name: owner.name,
+            handle: owner.handle,
+            avatar: owner.avatar,
+            bio: '',
+            location: '',
+            joinedDate: '',
+          }
+        );
       }
       setUserProfileReturn(screen === 'userProfile' ? 'home' : screen);
       setScreen('userProfile');
     },
-    [screen, currentUser]
+    [screen, currentUser.id, remote.data]
   );
 
   const openOwnProfile = useCallback(() => {
-    setViewedUser(currentUser);
+    setViewedUser(null);
     setScreen('userProfile');
-  }, [currentUser]);
+  }, []);
 
-  const handleNavigate = useCallback(
-    (tab: MainTab) => {
-      if (tab === 'userProfile') {
-        setViewedUser(currentUser);
-      }
-      setScreen(tab);
-    },
-    [currentUser]
-  );
+  const handleNavigate = useCallback((tab: MainTab) => {
+    if (tab === 'userProfile') {
+      setViewedUser(null);
+    }
+    setScreen(tab);
+  }, []);
 
   const openNotifications = useCallback(() => {
     setScreen('notifications');
@@ -600,6 +606,32 @@ function AppShell({ profileId }: { profileId: string }) {
   );
 
   const renderScreen = () => {
+    // Nothing is drawn from local fixtures: until the first read lands there is a spinner, and
+    // if it fails there is a retry instead of an empty or fake feed.
+    if (!remote.data) {
+      if (remote.status === 'error') {
+        return (
+          <View style={styles.boot}>
+            <Text style={styles.bootTitle}>No pudimos cargar Lovi</Text>
+            <Text style={styles.bootCopy}>Revisá tu conexión y probá de nuevo.</Text>
+            <Pressable
+              onPress={remote.refetch}
+              style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.retryLabel}>Reintentar</Text>
+            </Pressable>
+          </View>
+        );
+      }
+
+      return (
+        <View style={styles.boot}>
+          <ActivityIndicator color={COLORS.ink} />
+        </View>
+      );
+    }
+
     // A brand-new account has no pets yet: those screens have nothing to show and would
     // dereference an undefined pet. Fall back to the feed, which has its own empty state.
     if (screen === 'petProfile' && !currentPet) {
@@ -666,7 +698,9 @@ function AppShell({ profileId }: { profileId: string }) {
                 id: actor.id,
                 name: actor.name,
                 handle: actor.handle,
-                avatar: actor.avatarUrl ? { uri: actor.avatarUrl } : currentUser.avatar,
+                // Never fall back to the signed-in avatar: that would show your photo on
+                // someone else's profile.
+                avatar: actor.avatarUrl ? { uri: actor.avatarUrl } : EMPTY_AVATAR,
               })
             }
             onOpenComments={openCommentsById}
@@ -677,7 +711,7 @@ function AppShell({ profileId }: { profileId: string }) {
         return (
           <MonetizationScreen
             onBack={() => {
-              setViewedUser(currentUser);
+              setViewedUser(null);
               setScreen('userProfile');
             }}
           />
@@ -694,7 +728,12 @@ function AppShell({ profileId }: { profileId: string }) {
             followingPets={followingPets}
             currentUserId={profileId}
             onSignOut={() => {
-              void signOut();
+              signOut().catch((unknownError: unknown) => {
+                showMessage(
+                  'No pudimos cerrar la sesión',
+                  unknownError instanceof Error ? unknownError.message : 'Probá de nuevo.'
+                );
+              });
             }}
             onSelectPet={openPetProfile}
             onOpenCreate={openCreateMemory}
@@ -828,7 +867,38 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 10,
+    paddingHorizontal: SCREEN_PADDING,
     backgroundColor: COLORS.cream,
+  },
+  bootTitle: {
+    ...TEXT.display,
+    fontSize: 26,
+    lineHeight: 32,
+    textAlign: 'center',
+  },
+  bootCopy: {
+    fontFamily: FONTS.sans,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+    color: alpha(COLORS.ink, 0.7),
+  },
+  retryButton: {
+    marginTop: 6,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.fucsia,
+  },
+  retryLabel: {
+    fontFamily: FONTS.sans,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.parchment,
+  },
+  pressed: {
+    opacity: 0.75,
   },
   webViewport: {
     flex: 1,

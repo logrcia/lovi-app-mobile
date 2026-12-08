@@ -116,12 +116,12 @@ const EVENT_VISUALS: Record<CalendarEvent['type'], EventVisual> = {
     label: 'Recuerdo',
   },
   cumple: {
-    icon: 'book',
+    icon: 'gift',
     iconColor: COLORS.ink,
     background: COLORS.butter,
     pillBackground: alpha(COLORS.butter, 0.4),
     pillColor: COLORS.ink,
-    label: 'Recuerdo',
+    label: 'Cumple',
   },
 };
 
@@ -339,7 +339,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ pets, events }) 
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: COLORS.butter }]} />
-            <Text style={styles.legendLabel}>Recuerdo</Text>
+            <Text style={styles.legendLabel}>Recuerdo o cumple</Text>
           </View>
         </View>
       </View>

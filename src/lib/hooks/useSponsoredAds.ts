@@ -43,6 +43,9 @@ export function useSponsoredAds(active: boolean): SponsoredAdsState {
 
       try {
         const ads = await fetchNearbyAds(location.latitude, location.longitude);
+        // The fallback businesses are fictional (invented ratings and reviews, a map search for
+        // a place that does not exist), so the feed shows no ad rather than a fake one.
+        if (ads.source !== 'serpapi') return;
         setZone(ads.zone);
         setState({ places: ads.places, everyNPosts: ads.everyNPosts, label: ads.label });
       } catch (error) {

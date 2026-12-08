@@ -109,7 +109,16 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
       </View>
 
       {/* Empty search result */}
-      {filteredPets.length === 0 ? (
+      {explorePets.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyQuote}>Todavía no hay otras mascotas en Lovi</Text>
+          <Text style={styles.emptyCopy}>
+            Cuando otras personas sumen a sus mascotas, las vas a ver acá para seguirlas.
+          </Text>
+        </View>
+      ) : null}
+
+      {explorePets.length > 0 && filteredPets.length === 0 ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyQuote}>
             No encontramos mascotas con «{searchQuery}»

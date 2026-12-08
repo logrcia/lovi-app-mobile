@@ -130,6 +130,16 @@ export const MonetizationScreen: React.FC<MonetizationScreenProps> = ({ onBack }
             </View>
           ) : null}
 
+          {!settings && !error ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Falta la configuración</Text>
+              <Text style={styles.muted}>
+                La tabla ad_settings no tiene la fila de configuración, así que no hay nada para
+                calcular todavía.
+              </Text>
+            </View>
+          ) : null}
+
           {settings ? (
             <>
               {/* Headline */}
@@ -195,7 +205,7 @@ export const MonetizationScreen: React.FC<MonetizationScreenProps> = ({ onBack }
                 />
                 <ConfigLine
                   label="Si falla la búsqueda"
-                  value={settings.use_demo_fallback ? 'Negocios de ejemplo' : 'Sin publicidad'}
+                  value="Sin publicidad"
                 />
                 <Text style={styles.hint}>
                   Se cambia en Supabase, en la tabla ad_settings. La app lo toma al recargar.

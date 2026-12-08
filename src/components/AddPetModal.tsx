@@ -242,7 +242,7 @@ export const AddPetModal: React.FC<AddPetModalProps> = ({
         species,
         age: formatAge(parsedBirthday),
         birthday: parsedBirthday,
-        bio: bio.trim() || 'Compañero/a inseparable de cuatro patas en Lovi.',
+        bio: bio.trim(),
         avatar: photo ? { uri: photo.uri } : pet?.avatar,
         ...(photo ? { avatarLocalUri: photo.uri, avatarMimeType: photo.mimeType } : {}),
       });

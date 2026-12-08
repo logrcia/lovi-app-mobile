@@ -23,6 +23,8 @@ import { listLikedMemoryIds } from './likes';
 
 export interface LoviData {
   currentUser: UserProfile;
+  /** Every profile, so another owner's page shows their real bio and location. */
+  profiles: UserProfile[];
   pets: Pet[];
   memories: LoviMemory[];
   albums: Album[];
@@ -36,7 +38,7 @@ const MONTHS_SHORT = [
 ];
 
 /** 1x1 transparent PNG: what an author without an uploaded avatar looks like. */
-const EMPTY_AVATAR: LoviImage = {
+export const EMPTY_AVATAR: LoviImage = {
   uri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
 };
 
@@ -340,6 +342,7 @@ export async function fetchLoviData(profileId: string): Promise<LoviData> {
 
   return {
     currentUser: toUserProfile(profileById.get(profileId), profileId),
+    profiles: profiles.map((profile) => toUserProfile(profile, profile.id)),
     pets: mappedPets,
     memories: mappedMemories,
     albums: mappedAlbums,
