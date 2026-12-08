@@ -21,13 +21,9 @@ type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const TYPE_OPTIONS: ReadonlyArray<{ value: AppointmentType; label: string; icon: IconName }> = [
   { value: 'veterinario', label: 'Consulta', icon: 'medkit' },
   { value: 'peluquería', label: 'Peluquería', icon: 'cut' },
-  { value: 'vacunación', label: 'Chequeo', icon: 'sparkles' },
+  { value: 'vacunación', label: 'Vacunación', icon: 'medical' },
 ];
 
-const DEFAULT_DATE = '2026-10-30';
-const DEFAULT_TIME = '16:00';
-const DEFAULT_LOCATION = 'Clínica Veterinaria San Roque';
-const FALLBACK_LOCATION = 'Consultorio veterinario';
 
 const digitsOnly = (value: string): string => value.replace(/[^0-9]/g, '');
 
@@ -74,9 +70,11 @@ export const ScheduleAppointmentModal: React.FC<ScheduleAppointmentModalProps> =
 }) => {
   const [title, setTitle] = React.useState('');
   const [type, setType] = React.useState<AppointmentType>('veterinario');
-  const [date, setDate] = React.useState(DEFAULT_DATE);
-  const [time, setTime] = React.useState(DEFAULT_TIME);
-  const [location, setLocation] = React.useState(DEFAULT_LOCATION);
+  // Empty on purpose: a prefilled date goes stale (and a past one hides the saved turno from
+  // "Próximos turnos"), and a prefilled clinic would be invented.
+  const [date, setDate] = React.useState('');
+  const [time, setTime] = React.useState('');
+  const [location, setLocation] = React.useState('');
   const [focusedField, setFocusedField] = React.useState<FocusedField>(null);
   const [saving, setSaving] = React.useState(false);
 
@@ -85,17 +83,36 @@ export const ScheduleAppointmentModal: React.FC<ScheduleAppointmentModalProps> =
     if (!isOpen) return;
     setTitle('');
     setType('veterinario');
-    setDate(DEFAULT_DATE);
-    setTime(DEFAULT_TIME);
-    setLocation(DEFAULT_LOCATION);
+    setDate('');
+    setTime('');
+    setLocation('');
     setFocusedField(null);
     setSaving(false);
   }, [isOpen]);
 
-  const canSave = title.trim().length > 0 && isValidDate(date) && isValidTime(time) && !saving;
+  const canSave = title.trim().length > 0 && !saving;
 
   const handleSubmit = async () => {
     if (!canSave) return;
+
+    if (!isValidDate(date)) {
+      showMessage('Revisá la fecha', 'Escribila como año-mes-día, por ejemplo 2027-01-15.');
+      return;
+    }
+    if (!isValidTime(time)) {
+      showMessage('Revisá la hora', 'Escribila como hora:minutos, por ejemplo 16:30.');
+      return;
+    }
+
+    const [year, month, day] = date.split('-').map(Number);
+    const [hours, minutes] = time.split(':').map(Number);
+    if (new Date(year, month - 1, day, hours, minutes).getTime() <= Date.now()) {
+      showMessage(
+        'Ese horario ya pasó',
+        'Los turnos son para agendar algo que viene. Elegí una fecha y hora futuras.'
+      );
+      return;
+    }
 
     setSaving(true);
     try {
@@ -105,7 +122,7 @@ export const ScheduleAppointmentModal: React.FC<ScheduleAppointmentModalProps> =
         type,
         date,
         time,
-        location: location.trim() || FALLBACK_LOCATION,
+        location: location.trim(),
       });
       onClose();
     } catch (unknownError) {
@@ -279,7 +296,7 @@ export const ScheduleAppointmentModal: React.FC<ScheduleAppointmentModalProps> =
           onChangeText={setLocation}
           onFocus={() => setFocusedField('location')}
           onBlur={() => setFocusedField(null)}
-          placeholder="Ej. Veterinaria San Roque (Dr. Aranda)"
+          placeholder="Ej. nombre de la veterinaria (opcional)"
           placeholderTextColor={INK_WASH.faint}
           style={[styles.input, focusedField === 'location' && styles.inputFocused]}
           selectionColor={COLORS.fucsia}

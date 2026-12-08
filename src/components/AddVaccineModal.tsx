@@ -85,7 +85,7 @@ export const AddVaccineModal: React.FC<AddVaccineModalProps> = ({
   onSaveVaccine,
 }) => {
   const [name, setName] = React.useState('');
-  const [date, setDate] = React.useState('15 Nov 2026');
+  const [date, setDate] = React.useState('');
   const [status, setStatus] = React.useState<VaccineStatus>('Próxima dosis');
   const [notes, setNotes] = React.useState('');
   const [saving, setSaving] = React.useState(false);
@@ -95,7 +95,7 @@ export const AddVaccineModal: React.FC<AddVaccineModalProps> = ({
     if (!isOpen) return;
 
     setName('');
-    setDate('15 Nov 2026');
+    setDate('');
     setStatus('Próxima dosis');
     setNotes('');
     setSaving(false);

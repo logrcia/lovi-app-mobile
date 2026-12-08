@@ -698,12 +698,12 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
                             </View>
 
                             <Text style={styles.appointmentMeta}>
-                              {appointment.location} · {appointment.time} hs
+                              {appointment.location
+                                ? `${appointment.location} · ${appointment.time} hs`
+                                : `${appointment.time} hs`}
                             </Text>
                           </View>
                         </View>
-
-                        <Ionicons name="chevron-forward" size={16} color={alpha(COLORS.ink, 0.3)} />
                       </View>
                     );
                   })}
