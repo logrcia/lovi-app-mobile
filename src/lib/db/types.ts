@@ -64,33 +64,44 @@ export type Database = {
       }
       ad_events: {
         Row: {
+          business_id: string | null
           created_at: string
           id: number
           kind: Database["public"]["Enums"]["ad_event_kind"]
           place_id: string
           place_name: string
           profile_id: string
-          zone_key: string
+          zone_key: string | null
         }
         Insert: {
+          /** Required for new rows; a trigger fills place_id and place_name from it. */
+          business_id: string
           created_at?: string
           id?: never
           kind: Database["public"]["Enums"]["ad_event_kind"]
-          place_id: string
-          place_name: string
+          place_id?: string
+          place_name?: string
           profile_id?: string
-          zone_key: string
+          zone_key?: string | null
         }
         Update: {
+          business_id?: string | null
           created_at?: string
           id?: never
           kind?: Database["public"]["Enums"]["ad_event_kind"]
           place_id?: string
           place_name?: string
           profile_id?: string
-          zone_key?: string
+          zone_key?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "ad_events_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "ad_events_profile_id_fkey"
             columns: ["profile_id"]
@@ -102,45 +113,98 @@ export type Database = {
       }
       ad_settings: {
         Row: {
-          cache_ttl_hours: number
           cpc_usd: number
           cpm_usd: number
           enabled: boolean
           every_n_posts: number
           id: number
           label: string
+          max_distance_km: number
           max_results: number
-          search_query: string
           updated_at: string
-          use_demo_fallback: boolean
         }
         Insert: {
-          cache_ttl_hours?: number
           cpc_usd?: number
           cpm_usd?: number
           enabled?: boolean
           every_n_posts?: number
           id?: number
           label?: string
+          max_distance_km?: number
           max_results?: number
-          search_query?: string
           updated_at?: string
-          use_demo_fallback?: boolean
         }
         Update: {
-          cache_ttl_hours?: number
           cpc_usd?: number
           cpm_usd?: number
           enabled?: boolean
           every_n_posts?: number
           id?: number
           label?: string
+          max_distance_km?: number
           max_results?: number
-          search_query?: string
           updated_at?: string
-          use_demo_fallback?: boolean
         }
         Relationships: []
+      }
+      businesses: {
+        Row: {
+          address: string
+          approved_at: string | null
+          category: Database["public"]["Enums"]["business_category"]
+          created_at: string
+          id: string
+          latitude: number
+          logo_path: string | null
+          longitude: number
+          name: string
+          owner_id: string
+          phone: string | null
+          status: Database["public"]["Enums"]["business_status"]
+          updated_at: string
+          website: string | null
+        }
+        Insert: {
+          address: string
+          approved_at?: string | null
+          category: Database["public"]["Enums"]["business_category"]
+          created_at?: string
+          id?: string
+          latitude: number
+          logo_path?: string | null
+          longitude: number
+          name: string
+          owner_id?: string
+          phone?: string | null
+          status?: Database["public"]["Enums"]["business_status"]
+          updated_at?: string
+          website?: string | null
+        }
+        Update: {
+          address?: string
+          approved_at?: string | null
+          category?: Database["public"]["Enums"]["business_category"]
+          created_at?: string
+          id?: string
+          latitude?: number
+          logo_path?: string | null
+          longitude?: number
+          name?: string
+          owner_id?: string
+          phone?: string | null
+          status?: Database["public"]["Enums"]["business_status"]
+          updated_at?: string
+          website?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "businesses_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       albums: {
         Row: {
@@ -601,13 +665,31 @@ export type Database = {
           viewers: number
         }[]
       }
+      can_manage_business: { Args: { target_business_id: string }; Returns: boolean }
       is_ad_admin: { Args: never; Returns: boolean }
       is_pet_owner: { Args: { target_pet_id: string }; Returns: boolean }
+      nearby_businesses: {
+        Args: { user_lat: number; user_lng: number }
+        Returns: {
+          address: string
+          category: Database["public"]["Enums"]["business_category"]
+          distance_km: number
+          id: string
+          latitude: number
+          logo_path: string | null
+          longitude: number
+          name: string
+          phone: string | null
+          website: string | null
+        }[]
+      }
       path_pet_id: { Args: { object_name: string }; Returns: string }
     }
     Enums: {
       ad_event_kind: "impression" | "click"
       appointment_type: "vet" | "grooming" | "vaccination"
+      business_category: "vet" | "pet_shop" | "grooming" | "other"
+      business_status: "pending" | "approved" | "paused"
       media_type: "image" | "video" | "audio" | "text"
       notification_type: "follow" | "like" | "comment"
       pet_species: "dog" | "cat" | "rabbit" | "bird" | "other"
@@ -743,6 +825,8 @@ export const Constants = {
     Enums: {
       ad_event_kind: ["impression", "click"],
       appointment_type: ["vet", "grooming", "vaccination"],
+      business_category: ["vet", "pet_shop", "grooming", "other"],
+      business_status: ["pending", "approved", "paused"],
       media_type: ["image", "video", "audio", "text"],
       notification_type: ["follow", "like", "comment"],
       pet_species: ["dog", "cat", "rabbit", "bird", "other"],
