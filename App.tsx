@@ -30,6 +30,7 @@ import { EMPTY_AVATAR } from './src/lib/repositories/loviData';
 import { createMemory, deleteMemory, type NewMemoryDraft } from './src/lib/repositories/memories';
 import { createPet, updatePet } from './src/lib/repositories/pets';
 import { AuthScreen } from './src/screens/AuthScreen';
+import { BusinessesScreen } from './src/screens/BusinessesScreen';
 import { NoPetsScreen } from './src/screens/NoPetsScreen';
 import { CalendarScreen } from './src/screens/CalendarScreen';
 import { CreateMemoryScreen } from './src/screens/CreateMemoryScreen';
@@ -228,14 +229,16 @@ function AppShell({ profileId }: { profileId: string }) {
     // The inbox is opened from the feed's bell, so the feed stays lit.
     if (screen === 'notifications') return 'home';
     // The panel is opened from your own profile.
-    if (screen === 'monetization') return 'userProfile';
+    if (screen === 'monetization' || screen === 'businesses') return 'userProfile';
     if (screen === 'petProfile') return petProfileReturn;
 
     if (screen === 'userProfile' && viewedUser.id !== currentUser.id) {
       if (userProfileReturn === 'petProfile') return petProfileReturn;
       if (userProfileReturn === 'createMemory') return null;
       if (userProfileReturn === 'notifications') return 'home';
-      if (userProfileReturn === 'monetization') return 'userProfile';
+      if (userProfileReturn === 'monetization' || userProfileReturn === 'businesses') {
+        return 'userProfile';
+      }
       return userProfileReturn;
     }
 
@@ -249,7 +252,7 @@ function AppShell({ profileId }: { profileId: string }) {
       // dock highlight and the back arrow both return there instead of guessing "Mi perfil".
       if (screen === 'notifications') {
         setPetProfileReturn('home');
-      } else if (screen === 'monetization') {
+      } else if (screen === 'monetization' || screen === 'businesses') {
         setPetProfileReturn('userProfile');
       } else if (screen !== 'petProfile' && screen !== 'createMemory') {
         setPetProfileReturn(screen);
@@ -707,6 +710,18 @@ function AppShell({ profileId }: { profileId: string }) {
           />
         );
 
+      case 'businesses':
+        return (
+          <BusinessesScreen
+            profileId={profileId}
+            isAdmin={canSeeMonetization}
+            onBack={() => {
+              setViewedUser(null);
+              setScreen('userProfile');
+            }}
+          />
+        );
+
       case 'monetization':
         return (
           <MonetizationScreen
@@ -747,6 +762,7 @@ function AppShell({ profileId }: { profileId: string }) {
             onOpenMonetization={
               canSeeMonetization ? () => setScreen('monetization') : undefined
             }
+            onOpenBusinesses={() => setScreen('businesses')}
           />
         );
 

@@ -58,7 +58,8 @@ create trigger businesses_set_updated_at
 --     nothing has changed since;
 --   * any change to name, category, address, contact, logo or coordinates sends the business
 --     back to 'pending' for a new review.
--- Ad admin (or the dashboard / service role): may set any status; approving stamps approved_at.
+-- Ad admin (or the dashboard / service role): may set any status; approving stamps approved_at,
+--   pausing clears it so only an admin can bring the business back.
 
 create or replace function public.businesses_guard()
 returns trigger
@@ -91,7 +92,9 @@ begin
   if admin then
     if new.status = 'approved' and old.status is distinct from 'approved' then
       new.approved_at := now();
-    elsif new.status = 'pending' then
+    elsif new.status is distinct from old.status and new.status in ('pending', 'paused') then
+      -- An admin's pause or send-back is final until an admin approves again: the owner
+      -- cannot resume it on their own.
       new.approved_at := null;
     else
       new.approved_at := old.approved_at;

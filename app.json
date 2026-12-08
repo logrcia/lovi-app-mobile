@@ -41,7 +41,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Lovi usa tu ubicación aproximada para mostrarte veterinarias y negocios para mascotas cerca tuyo.",
+          "locationWhenInUsePermission": "Lovi usa tu ubicación para mostrarte veterinarias y negocios para mascotas cerca tuyo, y para ubicar tu comercio si lo cargás.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "isIosBackgroundLocationEnabled": false,

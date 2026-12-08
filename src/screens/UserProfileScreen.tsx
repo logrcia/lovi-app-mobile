@@ -31,6 +31,8 @@ interface UserProfileScreenProps {
   onBack?: () => void;
   /** Shown only on your own profile, and only when you are listed in `ad_admins`. */
   onOpenMonetization?: () => void;
+  /** "Mis comercios": the ABM of businesses shown as Patrocinado. Own profile only. */
+  onOpenBusinesses?: () => void;
 }
 
 export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
@@ -44,6 +46,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
   onSignOut,
   onBack,
   onOpenMonetization,
+  onOpenBusinesses,
 }) => {
   const [isFollowingOpen, setIsFollowingOpen] = React.useState(false);
 
@@ -232,6 +235,32 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                     : `Seguís a ${followingPets.length} cuentas`}
               </Text>
               <Text style={styles.followingSubtitle}>Ver la lista de mascotas que seguís</Text>
+            </View>
+
+            <Ionicons name="chevron-forward" size={16} color={alpha(COLORS.ink, 0.6)} />
+          </Pressable>
+        ) : null}
+
+        {/* Businesses ABM — anyone can register theirs */}
+        {isMe && onOpenBusinesses ? (
+          <Pressable
+            onPress={onOpenBusinesses}
+            style={({ pressed }) => [
+              styles.followingCard,
+              pressed && styles.followingCardPressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir mis comercios"
+          >
+            <View style={[styles.followingIcon, styles.monetizationIcon]}>
+              <Ionicons name="storefront-outline" size={16} color={COLORS.ink} />
+            </View>
+
+            <View style={styles.followingCopy}>
+              <Text style={styles.followingTitle}>Mis comercios</Text>
+              <Text style={styles.followingSubtitle}>
+                Sumá tu veterinaria o pet shop al feed de quienes están cerca
+              </Text>
             </View>
 
             <Ionicons name="chevron-forward" size={16} color={alpha(COLORS.ink, 0.6)} />
