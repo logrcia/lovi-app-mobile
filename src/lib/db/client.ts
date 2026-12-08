@@ -45,3 +45,9 @@ export function mediaUrl(path: string | null): string | null {
   if (!path) return null;
   return supabase.storage.from('pet-media').getPublicUrl(path).data.publicUrl;
 }
+
+/** Public URL for an object inside the `business-logos` bucket. */
+export function businessLogoUrl(path: string | null): string | null {
+  if (!path) return null;
+  return supabase.storage.from('business-logos').getPublicUrl(path).data.publicUrl;
+}

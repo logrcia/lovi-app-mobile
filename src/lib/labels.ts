@@ -37,3 +37,19 @@ export const APPOINTMENT_TYPE_DB = {
   peluquería: 'grooming',
   vacunación: 'vaccination',
 } satisfies Record<Appointment['type'], DbAppointmentType>;
+
+type DbBusinessCategory = Database['public']['Enums']['business_category'];
+type DbBusinessStatus = Database['public']['Enums']['business_status'];
+
+export const BUSINESS_CATEGORY_LABEL = {
+  vet: 'Veterinaria',
+  pet_shop: 'Pet shop',
+  grooming: 'Peluquería',
+  other: 'Otro',
+} satisfies Record<DbBusinessCategory, string>;
+
+export const BUSINESS_STATUS_LABEL = {
+  pending: 'En revisión',
+  approved: 'Aprobado',
+  paused: 'Pausado',
+} satisfies Record<DbBusinessStatus, string>;
