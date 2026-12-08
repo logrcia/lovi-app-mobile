@@ -16,6 +16,7 @@ import { CreateAlbumModal } from '../components/CreateAlbumModal';
 import { LoviCard } from '../components/LoviCard';
 import { ManageAlbumMemoriesModal } from '../components/ManageAlbumMemoriesModal';
 import { ScheduleAppointmentModal } from '../components/ScheduleAppointmentModal';
+import { showMessage } from '../lib/feedback';
 import type { NewAlbumDraft } from '../lib/repositories/albums';
 import { Sticker } from '../components/Sticker';
 import {
@@ -753,7 +754,14 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
           pet={pet}
           allPetMemories={petMemories}
           onToggleMemoryInAlbum={(memoryId: string, addToAlbum: boolean) =>
-            onToggleMemoryInAlbum(memoryId, addToAlbum, activeAlbum.id)
+            onToggleMemoryInAlbum(memoryId, addToAlbum, activeAlbum.id).catch(
+              (unknownError: unknown) => {
+                showMessage(
+                  addToAlbum ? 'No pudimos sumar el recuerdo' : 'No pudimos sacar el recuerdo',
+                  unknownError instanceof Error ? unknownError.message : 'Probá de nuevo.'
+                );
+              }
+            )
           }
         />
       ) : null}

@@ -61,8 +61,6 @@ const MISSING_MEDIA: Record<'video' | 'audio', [string, string]> = {
   audio: ['Falta el audio', 'Grabá o elegí un audio para este recuerdo, o cambiá a «Solo texto».'],
 };
 
-const FALLBACK_TITLE = 'Recuerdo sin título';
-
 interface PickedMedia {
   uri: string;
   mimeType: string | null;
@@ -159,6 +157,17 @@ export const CreateMemoryScreen: React.FC<CreateMemoryScreenProps> = ({
   const handleSave = async () => {
     if (saving) return;
 
+    // The field is marked required, so an empty title stops here instead of being invented.
+    if (!trimmedTitle) {
+      showMessage('Falta el título', 'Ponele un título a este recuerdo.');
+      return;
+    }
+
+    if (mediaType === 'text' && !description.trim()) {
+      showMessage('Faltan las palabras', 'Un recuerdo de solo texto necesita que escribas algo en «Contame más».');
+      return;
+    }
+
     if (mediaType === 'image' && !media) {
       showMessage('Falta la foto', 'Elegí una foto para este recuerdo, o cambiá a «Solo texto».');
       return;
@@ -177,7 +186,7 @@ export const CreateMemoryScreen: React.FC<CreateMemoryScreenProps> = ({
     try {
       await onSave({
         petId: selectedPet.id,
-        title: trimmedTitle || FALLBACK_TITLE,
+        title: trimmedTitle,
         description: description.trim() || undefined,
         mediaType,
         mediaLocalUri: mediaType === 'text' ? undefined : attached?.uri,
@@ -421,7 +430,11 @@ export const CreateMemoryScreen: React.FC<CreateMemoryScreenProps> = ({
         <View>
           <Text style={styles.label}>
             Contame más{' '}
-            <Text style={styles.optional}>(opcional)</Text>
+            {mediaType === 'text' ? (
+              <Text style={styles.required}>*</Text>
+            ) : (
+              <Text style={styles.optional}>(opcional)</Text>
+            )}
           </Text>
           <TextInput
             value={description}
