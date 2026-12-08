@@ -24,6 +24,11 @@ export function useLoviData(profileId: string): LoviDataState {
   useEffect(() => {
     let cancelled = false;
 
+    // A retry after a failed first load shows the spinner again instead of a frozen error.
+    setState((previous) =>
+      previous.data ? previous : { status: 'loading', data: null, error: null }
+    );
+
     fetchLoviData(profileId)
       .then((data) => {
         if (!cancelled) setState({ status: 'ready', data, error: null });
