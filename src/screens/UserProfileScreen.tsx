@@ -49,7 +49,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
 
   const isMe = user.id === currentUserId;
   const displayPets = pets.filter((pet) =>
-    isMe ? pet.isMine : pet.owner.id === user.id || pet.owner.name === user.name
+    isMe ? pet.isMine : pet.owner.id === user.id
   );
 
   return (
@@ -79,16 +79,16 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
               <Image source={user.avatar} style={styles.avatar} />
             </View>
             <View style={styles.ownerBadge}>
-              <Text style={styles.ownerBadgeText}>{isMe ? 'Dueña' : 'Dueño/a'}</Text>
+              <Text style={styles.ownerBadgeText}>Dueño/a</Text>
             </View>
           </View>
 
           <View style={styles.identity}>
             <Text style={styles.name}>{user.name}</Text>
             <Text style={styles.handle}>
-              {user.handle} · {user.location}
+              {user.location ? `${user.handle} · ${user.location}` : user.handle}
             </Text>
-            <Text style={styles.bio}>{user.bio}</Text>
+            {user.bio ? <Text style={styles.bio}>{user.bio}</Text> : null}
           </View>
         </View>
 
@@ -275,7 +275,9 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
               <Text style={styles.signOutLabel}>Cerrar sesión</Text>
             </Pressable>
 
-            <Text style={styles.footer}>Lovi · {user.joinedDate}</Text>
+            {user.joinedDate ? (
+              <Text style={styles.footer}>Lovi · {user.joinedDate}</Text>
+            ) : null}
           </View>
         ) : null}
       </ScrollView>
