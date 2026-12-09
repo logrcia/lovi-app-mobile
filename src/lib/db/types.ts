@@ -42,7 +42,6 @@ export type Database = {
       ad_events: {
         Row: {
           business_id: string | null
-          campaign_id: string | null
           created_at: string
           id: number
           kind: Database["public"]["Enums"]["ad_event_kind"]
@@ -52,10 +51,8 @@ export type Database = {
           zone_key: string | null
         }
         Insert: {
-          /** Filled by the database from the campaign. */
-          business_id?: string | null
-          /** Required for new rows; a trigger fills business_id, place_id and place_name. */
-          campaign_id: string
+          /** Required for new rows; a trigger fills place_id and place_name from it. */
+          business_id: string
           created_at?: string
           id?: never
           kind: Database["public"]["Enums"]["ad_event_kind"]
@@ -66,7 +63,6 @@ export type Database = {
         }
         Update: {
           business_id?: string | null
-          campaign_id?: string | null
           created_at?: string
           id?: never
           kind?: Database["public"]["Enums"]["ad_event_kind"]
@@ -76,13 +72,6 @@ export type Database = {
           zone_key?: string | null
         }
         Relationships: [
-          {
-            foreignKeyName: "ad_events_campaign_id_fkey"
-            columns: ["campaign_id"]
-            isOneToOne: false
-            referencedRelation: "campaigns"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "ad_events_business_id_fkey"
             columns: ["business_id"]
@@ -107,6 +96,7 @@ export type Database = {
           every_n_posts: number
           id: number
           label: string
+          max_distance_km: number
           max_results: number
           updated_at: string
         }
@@ -117,6 +107,7 @@ export type Database = {
           every_n_posts?: number
           id?: number
           label?: string
+          max_distance_km?: number
           max_results?: number
           updated_at?: string
         }
@@ -127,6 +118,7 @@ export type Database = {
           every_n_posts?: number
           id?: number
           label?: string
+          max_distance_km?: number
           max_results?: number
           updated_at?: string
         }
@@ -302,59 +294,6 @@ export type Database = {
             columns: ["pet_id"]
             isOneToOne: false
             referencedRelation: "pets"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      campaigns: {
-        Row: {
-          body: string
-          budget_usd: number
-          business_id: string
-          created_at: string
-          ends_on: string
-          id: string
-          image_path: string | null
-          radius_km: number
-          starts_on: string
-          status: Database["public"]["Enums"]["campaign_status"]
-          title: string
-          updated_at: string
-        }
-        Insert: {
-          body?: string
-          budget_usd: number
-          business_id: string
-          created_at?: string
-          ends_on: string
-          id?: string
-          image_path?: string | null
-          radius_km?: number
-          starts_on: string
-          status?: Database["public"]["Enums"]["campaign_status"]
-          title: string
-          updated_at?: string
-        }
-        Update: {
-          body?: string
-          budget_usd?: number
-          business_id?: string
-          created_at?: string
-          ends_on?: string
-          id?: string
-          image_path?: string | null
-          radius_km?: number
-          starts_on?: string
-          status?: Database["public"]["Enums"]["campaign_status"]
-          title?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "campaigns_business_id_fkey"
-            columns: ["business_id"]
-            isOneToOne: false
-            referencedRelation: "businesses"
             referencedColumns: ["id"]
           },
         ]
@@ -729,10 +668,10 @@ export type Database = {
           viewers: number
         }[]
       }
-      campaign_daily_stats: {
+      business_daily_stats: {
         Args: never
         Returns: {
-          campaign_id: string
+          business_id: string
           clicks: number
           day: string
           impressions: number
@@ -745,22 +684,18 @@ export type Database = {
       }
       is_ad_admin: { Args: never; Returns: boolean }
       is_pet_owner: { Args: { target_pet_id: string }; Returns: boolean }
-      nearby_campaigns: {
+      nearby_businesses: {
         Args: { user_lat: number; user_lng: number }
         Returns: {
           address: string
-          body: string
-          business_id: string
-          business_name: string
-          campaign_id: string
           category: Database["public"]["Enums"]["business_category"]
           distance_km: number
-          image_path: string | null
+          id: string
           latitude: number
           logo_path: string | null
           longitude: number
+          name: string
           phone: string | null
-          title: string
           website: string | null
         }[]
       }
@@ -772,7 +707,6 @@ export type Database = {
       appointment_type: "vet" | "grooming" | "vaccination"
       business_category: "vet" | "pet_shop" | "grooming" | "other"
       business_status: "pending" | "approved" | "paused"
-      campaign_status: "draft" | "active" | "paused" | "ended"
       media_type: "image" | "video" | "audio" | "text"
       notification_type: "follow" | "like" | "comment"
       pet_species: "dog" | "cat" | "rabbit" | "bird" | "other"
@@ -911,7 +845,6 @@ export const Constants = {
       appointment_type: ["vet", "grooming", "vaccination"],
       business_category: ["vet", "pet_shop", "grooming", "other"],
       business_status: ["pending", "approved", "paused"],
-      campaign_status: ["draft", "active", "paused", "ended"],
       media_type: ["image", "video", "audio", "text"],
       notification_type: ["follow", "like", "comment"],
       pet_species: ["dog", "cat", "rabbit", "bird", "other"],

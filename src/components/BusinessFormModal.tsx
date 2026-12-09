@@ -253,7 +253,7 @@ export const BusinessFormModal: React.FC<BusinessFormModalProps> = ({
       title={isEditing ? 'Editar comercio' : 'Pedir alta de comercio'}
       description={
         isEditing && business?.status !== 'pending'
-          ? 'Si cambiás datos, el comercio vuelve a revisión y sus campañas se frenan hasta que lo aprueben.'
+          ? 'Si cambiás datos, el comercio vuelve a revisión antes de aparecer en el feed.'
           : 'Queda pendiente hasta que un administrador lo apruebe.'
       }
       accent={COLORS.butter}
