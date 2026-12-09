@@ -230,6 +230,9 @@ export const AuthScreen: React.FC = () => {
               ? 'Todavía no tenés cuenta? Tocá «Crear cuenta».'
               : 'Tu diario arranca vacío: después vas a poder sumar a tus mascotas.'}
           </Text>
+          <Text style={styles.footnote}>
+            ¿Tenés un comercio? Entrá con tu cuenta y pedí el alta desde Mi Perfil.
+          </Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

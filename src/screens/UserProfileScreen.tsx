@@ -15,6 +15,7 @@ import {
   SHADOWS,
   TEXT,
 } from '../theme';
+import type { AccountRole } from '../lib/repositories/accountRole';
 import type { Pet, UserProfile } from '../types';
 
 interface UserProfileScreenProps {
@@ -31,8 +32,12 @@ interface UserProfileScreenProps {
   onBack?: () => void;
   /** Shown only on your own profile, and only when you are listed in `ad_admins`. */
   onOpenMonetization?: () => void;
-  /** "Mis comercios": the ABM of businesses shown as Patrocinado. Own profile only. */
+  /** Decides which business entries the own profile shows. */
+  accountRole?: AccountRole;
+  /** Registration and review of businesses. Own profile only. */
   onOpenBusinesses?: () => void;
+  /** Campaigns and stats, for business and superadmin accounts. Own profile only. */
+  onOpenBusinessPanel?: () => void;
 }
 
 export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
@@ -46,7 +51,9 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
   onSignOut,
   onBack,
   onOpenMonetization,
+  accountRole = 'user',
   onOpenBusinesses,
+  onOpenBusinessPanel,
 }) => {
   const [isFollowingOpen, setIsFollowingOpen] = React.useState(false);
 
@@ -241,7 +248,31 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
           </Pressable>
         ) : null}
 
-        {/* Businesses ABM — anyone can register theirs */}
+        {/* Business panel — accounts with an approved business, and superadmins */}
+        {isMe && onOpenBusinessPanel && accountRole !== 'user' ? (
+          <Pressable
+            onPress={onOpenBusinessPanel}
+            style={({ pressed }) => [
+              styles.followingCard,
+              pressed && styles.followingCardPressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir el panel de comercio"
+          >
+            <View style={[styles.followingIcon, styles.businessIcon]}>
+              <Ionicons name="megaphone-outline" size={16} color={COLORS.parchment} />
+            </View>
+
+            <View style={styles.followingCopy}>
+              <Text style={styles.followingTitle}>Panel de comercio</Text>
+              <Text style={styles.followingSubtitle}>Tus campañas, vistas, clics y costos</Text>
+            </View>
+
+            <Ionicons name="chevron-forward" size={16} color={alpha(COLORS.ink, 0.6)} />
+          </Pressable>
+        ) : null}
+
+        {/* Businesses: request to join (anyone), data of your business, review (superadmin) */}
         {isMe && onOpenBusinesses ? (
           <Pressable
             onPress={onOpenBusinesses}
@@ -257,9 +288,19 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
             </View>
 
             <View style={styles.followingCopy}>
-              <Text style={styles.followingTitle}>Mis comercios</Text>
+              <Text style={styles.followingTitle}>
+                {accountRole === 'superadmin'
+                  ? 'Comercios'
+                  : accountRole === 'business'
+                    ? 'Datos de mi comercio'
+                    : '¿Tenés un comercio?'}
+              </Text>
               <Text style={styles.followingSubtitle}>
-                Sumá tu veterinaria o pet shop al feed de quienes están cerca
+                {accountRole === 'superadmin'
+                  ? 'Revisá y aprobá los pedidos de alta'
+                  : accountRole === 'business'
+                    ? 'Dirección, contacto, logo y estado'
+                    : 'Pedí el alta para publicitar en Lovi'}
               </Text>
             </View>
 
@@ -447,6 +488,9 @@ const styles = StyleSheet.create({
   },
   monetizationIcon: {
     backgroundColor: alpha(COLORS.butter, 0.6),
+  },
+  businessIcon: {
+    backgroundColor: COLORS.fucsia,
   },
   followingCopy: {
     flex: 1,

@@ -21,7 +21,7 @@ import { showMessage } from './src/lib/feedback';
 import { useLoviData } from './src/lib/hooks/useLoviData';
 import { useSponsoredAds } from './src/lib/hooks/useSponsoredAds';
 import { useUnreadNotifications } from './src/lib/hooks/useUnreadNotifications';
-import { isAdAdmin } from './src/lib/repositories/ads';
+import { fetchAccountRole, type AccountRole } from './src/lib/repositories/accountRole';
 import { createAlbum, setMemoryAlbum, type NewAlbumDraft } from './src/lib/repositories/albums';
 import { createAppointment, createVaccine } from './src/lib/repositories/care';
 import { setPetFollowing } from './src/lib/repositories/follows';
@@ -30,6 +30,7 @@ import { EMPTY_AVATAR } from './src/lib/repositories/loviData';
 import { createMemory, deleteMemory, type NewMemoryDraft } from './src/lib/repositories/memories';
 import { createPet, updatePet } from './src/lib/repositories/pets';
 import { AuthScreen } from './src/screens/AuthScreen';
+import { BusinessPanelScreen } from './src/screens/BusinessPanelScreen';
 import { BusinessesScreen } from './src/screens/BusinessesScreen';
 import { NoPetsScreen } from './src/screens/NoPetsScreen';
 import { CalendarScreen } from './src/screens/CalendarScreen';
@@ -94,6 +95,11 @@ function parseVaccineDate(input: string): string | null {
  */
 const EXPLORE_REFRESH_MS = 30_000;
 
+
+/** Screens opened from your own profile; the dock keeps "Mi perfil" lit on them. */
+const isProfileSubScreen = (screen: ScreenType) =>
+  screen === 'monetization' || screen === 'businesses' || screen === 'businessPanel';
+
 function AppShell({ profileId }: { profileId: string }) {
   const insets = useSafeAreaInsets();
 
@@ -125,17 +131,25 @@ function AppShell({ profileId }: { profileId: string }) {
   const unread = useUnreadNotifications(profileId);
   // Ads load the first time the feed is on screen, so the location prompt shows up in context.
   const ads = useSponsoredAds(screen === 'home');
-  const [canSeeMonetization, setCanSeeMonetization] = useState(false);
+  const [accountRole, setAccountRole] = useState<AccountRole>('user');
+  /** The businesses screen opens from the profile or from the business panel. */
+  const [businessesReturn, setBusinessesReturn] = useState<'userProfile' | 'businessPanel'>(
+    'userProfile'
+  );
+  const canSeeMonetization = accountRole === 'superadmin';
 
+  // Read at launch and again whenever the profile opens: approving a business turns its owner
+  // into a "business" account, and they should see their panel without restarting the app.
+  const onProfile = screen === 'userProfile';
   useEffect(() => {
     let cancelled = false;
-    void isAdAdmin().then((admin) => {
-      if (!cancelled) setCanSeeMonetization(admin);
+    void fetchAccountRole().then((role) => {
+      if (!cancelled) setAccountRole(role);
     });
     return () => {
       cancelled = true;
     };
-  }, [profileId]);
+  }, [profileId, onProfile]);
 
   /**
    * The signed-in profile. Screens only render once `remote.data` exists, so this placeholder
@@ -229,16 +243,14 @@ function AppShell({ profileId }: { profileId: string }) {
     // The inbox is opened from the feed's bell, so the feed stays lit.
     if (screen === 'notifications') return 'home';
     // The panel is opened from your own profile.
-    if (screen === 'monetization' || screen === 'businesses') return 'userProfile';
+    if (isProfileSubScreen(screen)) return 'userProfile';
     if (screen === 'petProfile') return petProfileReturn;
 
     if (screen === 'userProfile' && viewedUser.id !== currentUser.id) {
       if (userProfileReturn === 'petProfile') return petProfileReturn;
       if (userProfileReturn === 'createMemory') return null;
       if (userProfileReturn === 'notifications') return 'home';
-      if (userProfileReturn === 'monetization' || userProfileReturn === 'businesses') {
-        return 'userProfile';
-      }
+      if (isProfileSubScreen(userProfileReturn)) return 'userProfile';
       return userProfileReturn;
     }
 
@@ -252,7 +264,7 @@ function AppShell({ profileId }: { profileId: string }) {
       // dock highlight and the back arrow both return there instead of guessing "Mi perfil".
       if (screen === 'notifications') {
         setPetProfileReturn('home');
-      } else if (screen === 'monetization' || screen === 'businesses') {
+      } else if (isProfileSubScreen(screen)) {
         setPetProfileReturn('userProfile');
       } else if (screen !== 'petProfile' && screen !== 'createMemory') {
         setPetProfileReturn(screen);
@@ -716,8 +728,28 @@ function AppShell({ profileId }: { profileId: string }) {
             profileId={profileId}
             isAdmin={canSeeMonetization}
             onBack={() => {
+              if (businessesReturn === 'businessPanel') {
+                setScreen('businessPanel');
+                return;
+              }
               setViewedUser(null);
               setScreen('userProfile');
+            }}
+          />
+        );
+
+      case 'businessPanel':
+        return (
+          <BusinessPanelScreen
+            profileId={profileId}
+            isSuperadmin={accountRole === 'superadmin'}
+            onBack={() => {
+              setViewedUser(null);
+              setScreen('userProfile');
+            }}
+            onOpenBusinesses={() => {
+              setBusinessesReturn('businessPanel');
+              setScreen('businesses');
             }}
           />
         );
@@ -762,7 +794,12 @@ function AppShell({ profileId }: { profileId: string }) {
             onOpenMonetization={
               canSeeMonetization ? () => setScreen('monetization') : undefined
             }
-            onOpenBusinesses={() => setScreen('businesses')}
+            accountRole={accountRole}
+            onOpenBusinesses={() => {
+              setBusinessesReturn('userProfile');
+              setScreen('businesses');
+            }}
+            onOpenBusinessPanel={() => setScreen('businessPanel')}
           />
         );
 
