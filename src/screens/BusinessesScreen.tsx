@@ -174,7 +174,9 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
         </View>
 
         {business.status === 'pending' && !asAdmin ? (
-          <Text style={styles.note}>Un administrador lo tiene que aprobar para que aparezca.</Text>
+          <Text style={styles.note}>
+            Pendiente: un administrador lo tiene que aprobar para que puedas crear campañas.
+          </Text>
         ) : null}
         {business.status === 'paused' && isOwner && !business.wasApproved && !isAdmin ? (
           <Text style={styles.note}>Lo pausó un administrador.</Text>
@@ -274,8 +276,9 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
               patrocinado
             </Sticker>
             <Text style={styles.introCopy}>
-              Sumá tu veterinaria, pet shop o peluquería. Cuando un administrador lo aprueba, aparece
-              en el inicio de las personas que están cerca.
+              Pedí el alta de tu veterinaria, pet shop o peluquería. Queda pendiente hasta que un
+              administrador la apruebe; después vas a tener el Panel de comercio en tu perfil para
+              crear campañas que aparecen en el inicio de quienes están cerca.
             </Text>
             <Pressable
               onPress={() => {
@@ -286,7 +289,7 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
               accessibilityRole="button"
             >
               <Ionicons name="add" size={16} color={COLORS.butter} />
-              <Text style={styles.addLabel}>Sumar un comercio</Text>
+              <Text style={styles.addLabel}>Pedir alta de comercio</Text>
             </Pressable>
           </View>
 
@@ -343,7 +346,7 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
         title="¿Eliminar este comercio?"
         description={
           toDelete
-            ? `«${toDelete.name}» deja de aparecer en el feed. Las vistas y clics que ya tuvo se conservan en el panel.`
+            ? `«${toDelete.name}» deja de aparecer en el feed y se borran sus campañas.`
             : undefined
         }
         confirmLabel="Eliminar"

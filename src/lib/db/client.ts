@@ -51,3 +51,9 @@ export function businessLogoUrl(path: string | null): string | null {
   if (!path) return null;
   return supabase.storage.from('business-logos').getPublicUrl(path).data.publicUrl;
 }
+
+/** Public URL for an object inside the `campaign-media` bucket. */
+export function campaignImageUrl(path: string | null): string | null {
+  if (!path) return null;
+  return supabase.storage.from('campaign-media').getPublicUrl(path).data.publicUrl;
+}

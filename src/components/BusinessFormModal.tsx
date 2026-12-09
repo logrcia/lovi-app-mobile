@@ -250,11 +250,11 @@ export const BusinessFormModal: React.FC<BusinessFormModalProps> = ({
       visible={isOpen}
       onClose={onClose}
       eyebrow="comercios"
-      title={isEditing ? 'Editar comercio' : 'Sumar un comercio'}
+      title={isEditing ? 'Editar comercio' : 'Pedir alta de comercio'}
       description={
         isEditing && business?.status !== 'pending'
-          ? 'Si cambiás datos, el comercio vuelve a revisión antes de aparecer en el feed.'
-          : 'Un administrador lo revisa antes de que aparezca como Patrocinado.'
+          ? 'Si cambiás datos, el comercio vuelve a revisión y sus campañas se frenan hasta que lo aprueben.'
+          : 'Queda pendiente hasta que un administrador lo apruebe.'
       }
       accent={COLORS.butter}
       footer={

@@ -18,7 +18,8 @@ interface SponsoredCardProps {
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
 /**
- * A sponsored business between feed posts. It borrows the feed card's surface so it reads as
+ * A sponsored campaign between feed posts: the campaign's image, title and text, then the
+ * business it belongs to. It borrows the feed card's surface so it reads as
  * part of the scrapbook, but the label, the butter border and the action buttons make it
  * unmistakably an ad.
  */
@@ -35,6 +36,8 @@ export const SponsoredCard: React.FC<SponsoredCardProps> = ({
 
   // A missing or broken logo falls back to the paw tile instead of a blank square.
   const [thumbFailed, setThumbFailed] = useState(false);
+  // A broken campaign image just disappears; the text still carries the campaign.
+  const [imageFailed, setImageFailed] = useState(false);
 
   const distance = userLocation
     ? formatDistance(distanceKm(userLocation, place))
@@ -62,6 +65,27 @@ export const SponsoredCard: React.FC<SponsoredCardProps> = ({
         </View>
         <Text style={styles.nearby}>Cerca tuyo</Text>
       </View>
+
+      {/* The campaign: what the business wants to say. */}
+      <Pressable
+        onPress={() => open(place.mapsUrl)}
+        style={({ pressed }) => [styles.campaign, pressed && styles.pressed]}
+        accessibilityRole="link"
+        accessibilityLabel={`${label}: ${place.campaignTitle}. Ver en el mapa`}
+      >
+        {place.campaignImage && !imageFailed ? (
+          <Image
+            source={{ uri: place.campaignImage }}
+            style={styles.campaignImage}
+            resizeMode="cover"
+            onError={() => setImageFailed(true)}
+          />
+        ) : null}
+        <Text style={styles.campaignTitle}>{place.campaignTitle}</Text>
+        {place.campaignBody ? (
+          <Text style={styles.campaignBody}>{place.campaignBody}</Text>
+        ) : null}
+      </Pressable>
 
       <Pressable
         onPress={() => open(place.mapsUrl)}
@@ -163,14 +187,32 @@ const styles = StyleSheet.create({
     fontSize: 9,
     color: INK_WASH.faint,
   },
+  campaign: {
+    gap: 6,
+  },
+  campaignImage: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.cream,
+    marginBottom: 4,
+  },
+  campaignTitle: {
+    ...TEXT.headline,
+    fontSize: 20,
+    lineHeight: 26,
+  },
+  campaignBody: {
+    ...TEXT.body,
+  },
   body: {
     flexDirection: 'row',
     gap: 14,
     alignItems: 'center',
   },
   thumb: {
-    width: 76,
-    height: 76,
+    width: 56,
+    height: 56,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.cream,
   },
