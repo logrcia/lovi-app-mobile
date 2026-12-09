@@ -105,7 +105,6 @@ export type ScreenType =
   | 'petProfile'
   | 'createMemory'
   | 'notifications'
-  | 'monetization'
   | 'businesses'
   | 'businessPanel';
 

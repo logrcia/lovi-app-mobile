@@ -156,7 +156,7 @@ export async function setCampaignStatus(campaignId: string, status: CampaignStat
   if (error) throw new Error(readableError(error.message));
 }
 
-/** Deletes the campaign and its images. Its past views and clicks stay in the global panel. */
+/** Deletes the campaign and its images. Its past events stay in ad_events, without campaign. */
 export async function deleteCampaign(campaign: Pick<Campaign, 'id' | 'businessId'>): Promise<void> {
   const folder = `${campaign.businessId}/${campaign.id}`;
   const { data: files } = await supabase.storage.from('campaign-media').list(folder);

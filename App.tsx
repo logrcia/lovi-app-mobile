@@ -37,7 +37,6 @@ import { CalendarScreen } from './src/screens/CalendarScreen';
 import { CreateMemoryScreen } from './src/screens/CreateMemoryScreen';
 import { ExploreScreen } from './src/screens/ExploreScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
-import { MonetizationScreen } from './src/screens/MonetizationScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { PetProfileScreen } from './src/screens/PetProfileScreen';
 import { UserProfileScreen } from './src/screens/UserProfileScreen';
@@ -98,7 +97,7 @@ const EXPLORE_REFRESH_MS = 30_000;
 
 /** Screens opened from your own profile; the dock keeps "Mi perfil" lit on them. */
 const isProfileSubScreen = (screen: ScreenType) =>
-  screen === 'monetization' || screen === 'businesses' || screen === 'businessPanel';
+  screen === 'businesses' || screen === 'businessPanel';
 
 function AppShell({ profileId }: { profileId: string }) {
   const insets = useSafeAreaInsets();
@@ -136,7 +135,6 @@ function AppShell({ profileId }: { profileId: string }) {
   const [businessesReturn, setBusinessesReturn] = useState<'userProfile' | 'businessPanel'>(
     'userProfile'
   );
-  const canSeeMonetization = accountRole === 'superadmin';
 
   // Read at launch and again whenever the profile opens: approving a business turns its owner
   // into a "business" account, and they should see their panel without restarting the app.
@@ -726,7 +724,7 @@ function AppShell({ profileId }: { profileId: string }) {
         return (
           <BusinessesScreen
             profileId={profileId}
-            isAdmin={canSeeMonetization}
+            isAdmin={accountRole === 'superadmin'}
             onBack={() => {
               if (businessesReturn === 'businessPanel') {
                 setScreen('businessPanel');
@@ -750,16 +748,6 @@ function AppShell({ profileId }: { profileId: string }) {
             onOpenBusinesses={() => {
               setBusinessesReturn('businessPanel');
               setScreen('businesses');
-            }}
-          />
-        );
-
-      case 'monetization':
-        return (
-          <MonetizationScreen
-            onBack={() => {
-              setViewedUser(null);
-              setScreen('userProfile');
             }}
           />
         );
@@ -790,9 +778,6 @@ function AppShell({ profileId }: { profileId: string }) {
               viewedUser.id === currentUser.id
                 ? undefined
                 : () => setScreen(userProfileReturn)
-            }
-            onOpenMonetization={
-              canSeeMonetization ? () => setScreen('monetization') : undefined
             }
             accountRole={accountRole}
             onOpenBusinesses={() => {

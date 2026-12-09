@@ -32,14 +32,6 @@ export interface NearbyAds {
   places: SponsoredPlace[];
 }
 
-export interface AdStatRow {
-  placeId: string;
-  placeName: string;
-  impressions: number;
-  clicks: number;
-  viewers: number;
-}
-
 /** ~1 km. The exact position never leaves the device; the card measures distance locally. */
 const roundCoordinate = (value: number) => Math.round(value * 100) / 100;
 
@@ -104,22 +96,4 @@ export function logAdEvent(kind: 'impression' | 'click', place: Pick<SponsoredPl
     .then(({ error }) => {
       if (error) console.warn('[lovi] No se pudo registrar el evento de publicidad:', error.message);
     });
-}
-
-export async function isAdAdmin(): Promise<boolean> {
-  const { data, error } = await supabase.rpc('is_ad_admin');
-  if (error) return false;
-  return data === true;
-}
-
-export async function fetchAdStats(): Promise<AdStatRow[]> {
-  const { data, error } = await supabase.rpc('ad_stats');
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((row) => ({
-    placeId: row.place_id,
-    placeName: row.place_name,
-    impressions: Number(row.impressions),
-    clicks: Number(row.clicks),
-    viewers: Number(row.viewers),
-  }));
 }

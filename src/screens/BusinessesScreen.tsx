@@ -346,7 +346,7 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
         title="¿Eliminar este comercio?"
         description={
           toDelete
-            ? `«${toDelete.name}» deja de aparecer en el feed. Las vistas y clics que ya tuvo se conservan en el panel.`
+            ? `«${toDelete.name}» deja de aparecer en el feed y se borran sus campañas.`
             : undefined
         }
         confirmLabel="Eliminar"
