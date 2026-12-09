@@ -198,11 +198,8 @@ export const MonetizationScreen: React.FC<MonetizationScreenProps> = ({ onBack }
                 <ConfigLine label="Estado" value={settings.enabled ? 'Activada' : 'Desactivada'} />
                 <ConfigLine label="Frecuencia" value={`Cada ${settings.every_n_posts} posteos`} />
                 <ConfigLine label="Etiqueta" value={settings.label} />
-                <ConfigLine
-                  label="Radio"
-                  value={`Hasta ${String(Number(settings.max_distance_km)).replace('.', ',')} km`}
-                />
-                <ConfigLine label="Comercios" value={`Los ${settings.max_results} más cercanos`} />
+                <ConfigLine label="Radio" value="El que elige cada campaña" />
+                <ConfigLine label="Campañas" value={`Las ${settings.max_results} más cercanas`} />
                 <Text style={styles.hint}>
                   Se cambia en Supabase, en la tabla ad_settings. La app lo toma al recargar.
                 </Text>
