@@ -105,6 +105,7 @@ export type ScreenType =
   | 'petProfile'
   | 'createMemory'
   | 'notifications'
-  | 'monetization';
+  | 'monetization'
+  | 'businesses';
 
 export type ScreenState = 'normal' | 'empty' | 'loading' | 'error';

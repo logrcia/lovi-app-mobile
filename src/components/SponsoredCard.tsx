@@ -8,7 +8,7 @@ import { alpha, COLORS, FONTS, INK_WASH, RADIUS, SHADOWS, TEXT } from '../theme'
 
 interface SponsoredCardProps {
   place: SponsoredPlace;
-  /** The visible tag, from `ad_settings.label`, e.g. "Patrocinado · demo". */
+  /** The visible tag, from `ad_settings.label`, e.g. "Patrocinado". */
   label: string;
   userLocation: Coordinates | null;
   onImpression: (place: SponsoredPlace) => void;
@@ -33,7 +33,7 @@ export const SponsoredCard: React.FC<SponsoredCardProps> = ({
     onImpression(place);
   }, [place, onImpression]);
 
-  // Google photo links expire or get blocked; fall back to the paw tile instead of a blank square.
+  // A missing or broken logo falls back to the paw tile instead of a blank square.
   const [thumbFailed, setThumbFailed] = useState(false);
 
   const distance = userLocation
@@ -88,14 +88,6 @@ export const SponsoredCard: React.FC<SponsoredCardProps> = ({
           {meta ? (
             <Text style={styles.meta} numberOfLines={1}>
               {meta}
-            </Text>
-          ) : null}
-          {place.rating !== null ? (
-            <Text style={styles.rating}>
-              ★ {place.rating.toFixed(1).replace('.', ',')}
-              {place.reviews !== null ? (
-                <Text style={styles.reviews}> ({place.reviews} reseñas)</Text>
-              ) : null}
             </Text>
           ) : null}
           {place.address ? (
@@ -201,16 +193,6 @@ const styles = StyleSheet.create({
   meta: {
     ...TEXT.small,
     fontSize: 11,
-  },
-  rating: {
-    fontFamily: FONTS.sans,
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.orange,
-  },
-  reviews: {
-    fontWeight: '400',
-    color: INK_WASH.soft,
   },
   address: {
     ...TEXT.small,

@@ -28,7 +28,6 @@ const EMPTY: Pick<SponsoredAdsState, 'places' | 'everyNPosts' | 'label'> = {
 export function useSponsoredAds(active: boolean): SponsoredAdsState {
   const [state, setState] = useState(EMPTY);
   const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
-  const [zone, setZone] = useState('');
   const started = useRef(false);
   const seen = useRef(new Set<string>());
 
@@ -43,10 +42,6 @@ export function useSponsoredAds(active: boolean): SponsoredAdsState {
 
       try {
         const ads = await fetchNearbyAds(location.latitude, location.longitude);
-        // The fallback businesses are fictional (invented ratings and reviews, a map search for
-        // a place that does not exist), so the feed shows no ad rather than a fake one.
-        if (ads.source !== 'serpapi') return;
-        setZone(ads.zone);
         setState({ places: ads.places, everyNPosts: ads.everyNPosts, label: ads.label });
       } catch (error) {
         console.warn('[lovi] No se pudo cargar la publicidad:', error);
@@ -56,18 +51,18 @@ export function useSponsoredAds(active: boolean): SponsoredAdsState {
 
   const onImpression = useCallback(
     (place: SponsoredPlace) => {
-      if (!zone || seen.current.has(place.id)) return;
+      if (seen.current.has(place.id)) return;
       seen.current.add(place.id);
-      logAdEvent('impression', place, zone);
+      logAdEvent('impression', place);
     },
-    [zone]
+    []
   );
 
   const onClick = useCallback(
     (place: SponsoredPlace) => {
-      if (zone) logAdEvent('click', place, zone);
+      logAdEvent('click', place);
     },
-    [zone]
+    []
   );
 
   return { ...state, userLocation, onImpression, onClick };

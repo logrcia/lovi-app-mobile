@@ -76,8 +76,8 @@ async function getFreshFix(): Promise<Coordinates | null> {
  * A fresh fix wins and is remembered on the device, rounded to ~1 km. When no fix arrives
  * (permission not granted on this visit, a browser that only asks once, a slow or blocked
  * prompt), the last remembered area from the past week is used instead, so the cards do not
- * vanish between visits. Nothing here leaves the device except through `fetchNearbyAds`, and
- * the server snaps it to a ~5 km zone.
+ * vanish between visits. Nothing here leaves the device except through `fetchNearbyAds`, which
+ * rounds it to ~1 km before asking Postgres for the nearest businesses.
  */
 export async function getApproximateLocation(): Promise<Coordinates | null> {
   let fresh: Coordinates | null = null;
