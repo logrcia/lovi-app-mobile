@@ -1,4 +1,8 @@
-import type { CampaignDayStats } from '../repositories/campaigns';
+/** Views and clicks of one business on one day. */
+export interface DayCounts {
+  impressions: number;
+  clicks: number;
+}
 
 export interface Prices {
   /** USD per 1000 views. */
@@ -16,7 +20,7 @@ export interface Metrics {
   costUsd: number;
 }
 
-/** The same formula the database uses to stop a campaign when it reaches its budget. */
+/** Estimated cost: views / 1000 × CPM + clicks × CPC. */
 export function metricsFor(impressions: number, clicks: number, prices: Prices): Metrics {
   return {
     impressions,
@@ -26,7 +30,7 @@ export function metricsFor(impressions: number, clicks: number, prices: Prices):
   };
 }
 
-export function totalsFor(days: CampaignDayStats[], prices: Prices): Metrics {
+export function totalsFor(days: DayCounts[], prices: Prices): Metrics {
   const impressions = days.reduce((sum, day) => sum + day.impressions, 0);
   const clicks = days.reduce((sum, day) => sum + day.clicks, 0);
   return metricsFor(impressions, clicks, prices);
@@ -44,12 +48,4 @@ const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', '
 export function formatDay(isoDay: string): string {
   const [, month, day] = isoDay.split('-').map(Number);
   return `${day} ${MONTHS[month - 1] ?? ''}`.trim();
-}
-
-/**
- * Today in Buenos Aires (UTC-3, no daylight saving), the same date the database uses to decide
- * which campaigns are running.
- */
-export function todayInBuenosAires(): string {
-  return new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }

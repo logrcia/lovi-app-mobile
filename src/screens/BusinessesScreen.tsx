@@ -175,7 +175,7 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
 
         {business.status === 'pending' && !asAdmin ? (
           <Text style={styles.note}>
-            Pendiente: un administrador lo tiene que aprobar para que puedas crear campañas.
+            Pendiente: un administrador lo tiene que aprobar para que aparezca en el feed.
           </Text>
         ) : null}
         {business.status === 'paused' && isOwner && !business.wasApproved && !isAdmin ? (
@@ -277,8 +277,8 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
             </Sticker>
             <Text style={styles.introCopy}>
               Pedí el alta de tu veterinaria, pet shop o peluquería. Queda pendiente hasta que un
-              administrador la apruebe; después vas a tener el Panel de comercio en tu perfil para
-              crear campañas que aparecen en el inicio de quienes están cerca.
+              administrador la apruebe; después aparece como «Patrocinado» en el inicio de quienes
+              están cerca, y en tu perfil vas a tener el Panel de comercio con sus estadísticas.
             </Text>
             <Pressable
               onPress={() => {
@@ -346,7 +346,7 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
         title="¿Eliminar este comercio?"
         description={
           toDelete
-            ? `«${toDelete.name}» deja de aparecer en el feed y se borran sus campañas.`
+            ? `«${toDelete.name}» deja de aparecer en el feed.`
             : undefined
         }
         confirmLabel="Eliminar"

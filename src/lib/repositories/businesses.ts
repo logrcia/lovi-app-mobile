@@ -32,6 +32,15 @@ export interface BusinessDraft {
   longitude: number;
 }
 
+/** Views and clicks of one business on one day (Buenos Aires dates). */
+export interface BusinessDayStats {
+  businessId: string;
+  /** `YYYY-MM-DD`. */
+  day: string;
+  impressions: number;
+  clicks: number;
+}
+
 export interface LogoSource {
   /** Local uri returned by the image picker. */
   uri: string;
@@ -149,6 +158,18 @@ export async function deleteBusiness(businessId: string): Promise<void> {
 
   const { error } = await supabase.from('businesses').delete().eq('id', businessId);
   if (error) throw new Error(readableError(error.message));
+}
+
+/** Per-day views and clicks of every business this account manages, newest day first. */
+export async function fetchBusinessDailyStats(): Promise<BusinessDayStats[]> {
+  const { data, error } = await supabase.rpc('business_daily_stats');
+  if (error) throw new Error(readableError(error.message));
+  return (data ?? []).map((row) => ({
+    businessId: row.business_id,
+    day: row.day,
+    impressions: Number(row.impressions),
+    clicks: Number(row.clicks),
+  }));
 }
 
 async function attachLogo(businessId: string, logo: LogoSource): Promise<void> {

@@ -262,7 +262,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
 
             <View style={styles.followingCopy}>
               <Text style={styles.followingTitle}>Panel de comercio</Text>
-              <Text style={styles.followingSubtitle}>Tus campañas, vistas, clics y costos</Text>
+              <Text style={styles.followingSubtitle}>Vistas, clics, CTR y costo de tu comercio</Text>
             </View>
 
             <Ionicons name="chevron-forward" size={16} color={alpha(COLORS.ink, 0.6)} />

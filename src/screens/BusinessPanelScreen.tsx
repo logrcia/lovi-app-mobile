@@ -11,36 +11,24 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { CampaignFormModal } from '../components/CampaignFormModal';
-import { ConfirmModal } from '../components/ConfirmModal';
 import { Sticker } from '../components/Sticker';
 import {
   formatCtr,
   formatDay,
   formatUsd,
   metricsFor,
-  todayInBuenosAires,
   totalsFor,
   type Metrics,
   type Prices,
-} from '../lib/ads/campaignMetrics';
-import { showMessage } from '../lib/feedback';
+} from '../lib/ads/adMetrics';
 import { BUSINESS_CATEGORY_LABEL, BUSINESS_STATUS_LABEL } from '../lib/labels';
 import { fetchAdSettings } from '../lib/repositories/ads';
-import { listManageableBusinesses, type Business } from '../lib/repositories/businesses';
 import {
-  createCampaign,
-  deleteCampaign,
-  fetchCampaignDailyStats,
-  listCampaigns,
-  setCampaignStatus,
-  updateCampaign,
-  type Campaign,
-  type CampaignDayStats,
-  type CampaignDraft,
-  type CampaignImageSource,
-  type CampaignStatus,
-} from '../lib/repositories/campaigns';
+  fetchBusinessDailyStats,
+  listManageableBusinesses,
+  type Business,
+  type BusinessDayStats,
+} from '../lib/repositories/businesses';
 import {
   alpha,
   CARD_SURFACE,
@@ -63,36 +51,14 @@ interface BusinessPanelScreenProps {
 
 interface PanelData {
   businesses: Business[];
-  campaigns: Campaign[];
-  stats: CampaignDayStats[];
+  stats: BusinessDayStats[];
   prices: Prices;
 }
 
-/** What the owner sees: the stored status plus the dates, which also decide the feed. */
-type DisplayState = CampaignStatus | 'scheduled' | 'expired';
-
-const DISPLAY: Record<DisplayState, { label: string; background: string; color: string }> = {
-  draft: { label: 'Borrador', background: INK_WASH.wash, color: INK_WASH.medium },
-  active: { label: 'Activa', background: alpha(COLORS.fucsia, 0.14), color: COLORS.fucsia },
-  scheduled: { label: 'Programada', background: alpha(COLORS.navy, 0.12), color: COLORS.navy },
-  paused: { label: 'Pausada', background: alpha(COLORS.orange, 0.25), color: COLORS.ink },
-  expired: { label: 'Terminó por fecha', background: INK_WASH.wash, color: INK_WASH.medium },
-  ended: { label: 'Terminada', background: INK_WASH.wash, color: INK_WASH.medium },
-};
-
-function displayState(campaign: Campaign, today: string): DisplayState {
-  if (campaign.status !== 'active') return campaign.status;
-  if (campaign.endsOn < today) return 'expired';
-  if (campaign.startsOn > today) return 'scheduled';
-  return 'active';
-}
-
-const formatKm = (km: number) => `${String(km).replace('.', ',')} km`;
-
 /**
- * Panel de comercio: campaigns of the account's approved businesses (create, edit, pause,
- * end, delete) and their stats per day and in total: views, clicks, CTR and estimated cost
- * with the CPM and CPC from ad_settings.
+ * Panel de comercio: how the account's approved businesses are doing as "Patrocinado" in the
+ * feed. Views, clicks, CTR and estimated cost with the CPM and CPC from ad_settings, per day
+ * and in total.
  */
 export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
   profileId,
@@ -104,29 +70,21 @@ export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedBusinessId, setSelectedBusinessId] = useState<string | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<Campaign | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [toDelete, setToDelete] = useState<Campaign | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [allBusinesses, campaigns, stats, settings] = await Promise.all([
+      const [allBusinesses, stats, settings] = await Promise.all([
         listManageableBusinesses(),
-        listCampaigns(),
-        fetchCampaignDailyStats(),
+        fetchBusinessDailyStats(),
         fetchAdSettings(),
       ]);
-      // Your approved or paused businesses; a superadmin also manages everyone's.
+      // Your approved or paused businesses; a superadmin also sees everyone's.
       const businesses = allBusinesses.filter(
         (business) =>
           business.status !== 'pending' && (isSuperadmin || business.ownerId === profileId)
       );
       setData({
         businesses,
-        campaigns,
         stats,
         prices: {
           cpmUsd: Number(settings?.cpm_usd ?? 0),
@@ -154,215 +112,12 @@ export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
     data?.businesses[0] ??
     null;
 
-  const campaigns = useMemo(
-    () => (data && business ? data.campaigns.filter((c) => c.businessId === business.id) : []),
+  const days = useMemo(
+    () => (data && business ? data.stats.filter((row) => row.businessId === business.id) : []),
     [data, business]
   );
 
-  const statsByCampaign = useMemo(() => {
-    const map = new Map<string, CampaignDayStats[]>();
-    for (const row of data?.stats ?? []) {
-      const list = map.get(row.campaignId) ?? [];
-      list.push(row);
-      map.set(row.campaignId, list);
-    }
-    return map;
-  }, [data]);
-
-  const businessTotals: Metrics | null = useMemo(() => {
-    if (!data) return null;
-    const rows = campaigns.flatMap((campaign) => statsByCampaign.get(campaign.id) ?? []);
-    return totalsFor(rows, data.prices);
-  }, [campaigns, statsByCampaign, data]);
-
-  const today = todayInBuenosAires();
-
-  const save = async (draft: CampaignDraft, image: CampaignImageSource | null) => {
-    if (!business) return;
-    if (editing) {
-      await updateCampaign(editing, draft, image);
-    } else {
-      await createCampaign(business.id, draft, image);
-    }
-    await load();
-  };
-
-  const changeStatus = async (campaign: Campaign, status: CampaignStatus) => {
-    if (status === 'active' && campaign.endsOn < today) {
-      showMessage(
-        'Esta campaña ya terminó por fecha',
-        'Editala y cambiá la fecha de fin para volver a activarla.'
-      );
-      return;
-    }
-    setBusyId(campaign.id);
-    try {
-      await setCampaignStatus(campaign.id, status);
-      await load();
-    } catch (unknownError) {
-      showMessage(
-        'No pudimos cambiar la campaña',
-        unknownError instanceof Error ? unknownError.message : 'Probá de nuevo.'
-      );
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!toDelete) return;
-    setDeleting(true);
-    try {
-      await deleteCampaign(toDelete);
-      setToDelete(null);
-      await load();
-    } catch (unknownError) {
-      setToDelete(null);
-      showMessage(
-        'No pudimos eliminar la campaña',
-        unknownError instanceof Error ? unknownError.message : 'Probá de nuevo.'
-      );
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const renderMetrics = (metrics: Metrics, budgetUsd?: number) => (
-    <View style={styles.metrics}>
-      <Metric label="Vistas" value={String(metrics.impressions)} />
-      <Metric label="Clics" value={String(metrics.clicks)} />
-      <Metric label="CTR" value={formatCtr(metrics.ctr)} />
-      <Metric
-        label={budgetUsd !== undefined ? `Costo de ${formatUsd(budgetUsd)}` : 'Costo'}
-        value={formatUsd(metrics.costUsd)}
-      />
-    </View>
-  );
-
-  const renderCampaign = (campaign: Campaign) => {
-    if (!data) return null;
-    const state = displayState(campaign, today);
-    const look = DISPLAY[state];
-    const days = statsByCampaign.get(campaign.id) ?? [];
-    const totals = totalsFor(days, data.prices);
-    const spentRatio = Math.min(1, totals.costUsd / campaign.budgetUsd);
-    const budgetReached = totals.costUsd >= campaign.budgetUsd;
-    const expanded = expandedId === campaign.id;
-    const busy = busyId === campaign.id;
-
-    return (
-      <View key={campaign.id} style={styles.card}>
-        {campaign.imageUrl ? (
-          <Image source={{ uri: campaign.imageUrl }} style={styles.campaignImage} resizeMode="cover" />
-        ) : null}
-
-        <View style={styles.cardTop}>
-          <Text style={styles.campaignTitle} numberOfLines={2}>
-            {campaign.title}
-          </Text>
-          <View style={[styles.pill, { backgroundColor: look.background }]}>
-            <Text style={[styles.pillLabel, { color: look.color }]}>{look.label}</Text>
-          </View>
-        </View>
-
-        {campaign.body ? <Text style={styles.body}>{campaign.body}</Text> : null}
-
-        <Text style={styles.meta}>
-          {formatDay(campaign.startsOn)} → {formatDay(campaign.endsOn)} · radio{' '}
-          {formatKm(campaign.radiusKm)}
-        </Text>
-
-        {renderMetrics(totals, campaign.budgetUsd)}
-
-        <View style={styles.budgetTrack}>
-          <View style={[styles.budgetFill, { width: `${Math.round(spentRatio * 100)}%` }]} />
-        </View>
-        {budgetReached && state === 'active' ? (
-          <Text style={styles.warning}>
-            Llegó al presupuesto: ya no se muestra. Subí el presupuesto para seguir.
-          </Text>
-        ) : null}
-
-        <View style={styles.actions}>
-          {busy ? <ActivityIndicator size="small" color={COLORS.ink} /> : null}
-          {campaign.status === 'draft' || campaign.status === 'paused' ? (
-            <ActionButton
-              icon="play"
-              label={campaign.status === 'draft' ? 'Publicar' : 'Reanudar'}
-              strong
-              disabled={busy}
-              onPress={() => void changeStatus(campaign, 'active')}
-            />
-          ) : null}
-          {campaign.status === 'active' ? (
-            <ActionButton
-              icon="pause"
-              label="Pausar"
-              disabled={busy}
-              onPress={() => void changeStatus(campaign, 'paused')}
-            />
-          ) : null}
-          {campaign.status === 'active' || campaign.status === 'paused' ? (
-            <ActionButton
-              icon="stop"
-              label="Terminar"
-              disabled={busy}
-              onPress={() => void changeStatus(campaign, 'ended')}
-            />
-          ) : null}
-          <ActionButton
-            icon={expanded ? 'chevron-up' : 'stats-chart-outline'}
-            label={expanded ? 'Ocultar días' : 'Por día'}
-            onPress={() => setExpandedId(expanded ? null : campaign.id)}
-          />
-          <ActionButton
-            icon="create-outline"
-            label="Editar"
-            disabled={busy}
-            onPress={() => {
-              setEditing(campaign);
-              setFormOpen(true);
-            }}
-          />
-          <ActionButton
-            icon="trash-outline"
-            label="Eliminar"
-            danger
-            disabled={busy}
-            onPress={() => setToDelete(campaign)}
-          />
-        </View>
-
-        {expanded ? (
-          <View style={styles.table}>
-            <View style={[styles.tableRow, styles.tableHead]}>
-              <Text style={[styles.cell, styles.cellDay, styles.headText]}>Día</Text>
-              <Text style={[styles.cell, styles.headText]}>Vistas</Text>
-              <Text style={[styles.cell, styles.headText]}>Clics</Text>
-              <Text style={[styles.cell, styles.headText]}>CTR</Text>
-              <Text style={[styles.cell, styles.cellCost, styles.headText]}>Costo</Text>
-            </View>
-            {days.length === 0 ? (
-              <Text style={styles.meta}>Todavía no tiene vistas.</Text>
-            ) : (
-              days.map((day) => {
-                const metrics = metricsFor(day.impressions, day.clicks, data.prices);
-                return (
-                  <View key={day.day} style={styles.tableRow}>
-                    <Text style={[styles.cell, styles.cellDay]}>{formatDay(day.day)}</Text>
-                    <Text style={styles.cell}>{day.impressions}</Text>
-                    <Text style={styles.cell}>{day.clicks}</Text>
-                    <Text style={styles.cell}>{formatCtr(metrics.ctr)}</Text>
-                    <Text style={[styles.cell, styles.cellCost]}>{formatUsd(metrics.costUsd)}</Text>
-                  </View>
-                );
-              })
-            )}
-          </View>
-        ) : null}
-      </View>
-    );
-  };
+  const totals: Metrics | null = data ? totalsFor(days, data.prices) : null;
 
   return (
     <View style={styles.screen}>
@@ -392,7 +147,7 @@ export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
         >
           {error && !data ? (
             <View style={styles.card}>
-              <Text style={styles.campaignTitle}>No pudimos cargar el panel</Text>
+              <Text style={styles.cardTitle}>No pudimos cargar el panel</Text>
               <Text style={styles.meta}>{error}</Text>
               <Pressable onPress={() => void refresh()} accessibilityRole="button">
                 <Text style={styles.link}>Reintentar</Text>
@@ -402,9 +157,9 @@ export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
 
           {data && data.businesses.length === 0 ? (
             <View style={styles.card}>
-              <Text style={styles.campaignTitle}>Todavía no tenés un comercio aprobado</Text>
+              <Text style={styles.cardTitle}>Todavía no tenés un comercio aprobado</Text>
               <Text style={styles.meta}>
-                Cuando un administrador apruebe tu pedido de alta, vas a poder crear campañas acá.
+                Cuando un administrador apruebe tu pedido de alta, vas a ver acá sus estadísticas.
               </Text>
               <Pressable onPress={onOpenBusinesses} accessibilityRole="button">
                 <Text style={styles.link}>Ver mis pedidos de alta</Text>
@@ -412,19 +167,20 @@ export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
             </View>
           ) : null}
 
-          {data && business ? (
+          {data && business && totals ? (
             <>
               {data.businesses.length > 1 ? (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.chips}
+                >
                   {data.businesses.map((candidate) => {
                     const active = candidate.id === business.id;
                     return (
                       <Pressable
                         key={candidate.id}
-                        onPress={() => {
-                          setSelectedBusinessId(candidate.id);
-                          setExpandedId(null);
-                        }}
+                        onPress={() => setSelectedBusinessId(candidate.id)}
                         style={[styles.chip, active && styles.chipActive]}
                         accessibilityRole="button"
                         accessibilityState={{ selected: active }}
@@ -447,7 +203,7 @@ export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
                   )}
                 </View>
                 <View style={styles.flex}>
-                  <Text style={styles.businessName}>{business.name}</Text>
+                  <Text style={styles.cardTitle}>{business.name}</Text>
                   <Text style={styles.meta}>
                     {BUSINESS_CATEGORY_LABEL[business.category]} ·{' '}
                     {BUSINESS_STATUS_LABEL[business.status]}
@@ -460,40 +216,53 @@ export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
 
               {business.status === 'paused' ? (
                 <Text style={styles.warning}>
-                  El comercio está pausado: sus campañas no se muestran hasta reanudarlo.
+                  El comercio está pausado: no aparece en el feed hasta reanudarlo.
                 </Text>
               ) : null}
 
               <Sticker variant="butter" rotation="none">
-                total del comercio
+                total
               </Sticker>
-              {businessTotals ? <View style={styles.card}>{renderMetrics(businessTotals)}</View> : null}
-
-              <View style={styles.sectionRow}>
-                <Text style={styles.sectionLabel}>Campañas</Text>
-                <Pressable
-                  onPress={() => {
-                    setEditing(null);
-                    setFormOpen(true);
-                  }}
-                  style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                >
-                  <Ionicons name="add" size={15} color={COLORS.butter} />
-                  <Text style={styles.addLabel}>Nueva campaña</Text>
-                </Pressable>
+              <View style={styles.card}>
+                <View style={styles.metrics}>
+                  <Metric label="Vistas" value={String(totals.impressions)} />
+                  <Metric label="Clics" value={String(totals.clicks)} />
+                  <Metric label="CTR" value={formatCtr(totals.ctr)} />
+                  <Metric label="Costo" value={formatUsd(totals.costUsd)} />
+                </View>
               </View>
 
-              {campaigns.length === 0 ? (
-                <View style={styles.card}>
-                  <Text style={styles.meta}>
-                    Todavía no creaste campañas. Una campaña activa aparece como «Patrocinado» en el
-                    inicio de quienes están dentro de su radio.
-                  </Text>
+              <Text style={styles.sectionLabel}>Por día</Text>
+              <View style={styles.card}>
+                <View style={[styles.tableRow, styles.tableHead]}>
+                  <Text style={[styles.cell, styles.cellDay, styles.headText]}>Día</Text>
+                  <Text style={[styles.cell, styles.headText]}>Vistas</Text>
+                  <Text style={[styles.cell, styles.headText]}>Clics</Text>
+                  <Text style={[styles.cell, styles.headText]}>CTR</Text>
+                  <Text style={[styles.cell, styles.cellCost, styles.headText]}>Costo</Text>
                 </View>
-              ) : (
-                campaigns.map(renderCampaign)
-              )}
+                {days.length === 0 ? (
+                  <Text style={styles.meta}>
+                    Todavía no tiene vistas. Aparece en el inicio de quienes están cerca, después de
+                    cada tanda de recuerdos.
+                  </Text>
+                ) : (
+                  days.map((day) => {
+                    const metrics = metricsFor(day.impressions, day.clicks, data.prices);
+                    return (
+                      <View key={day.day} style={styles.tableRow}>
+                        <Text style={[styles.cell, styles.cellDay]}>{formatDay(day.day)}</Text>
+                        <Text style={styles.cell}>{day.impressions}</Text>
+                        <Text style={styles.cell}>{day.clicks}</Text>
+                        <Text style={styles.cell}>{formatCtr(metrics.ctr)}</Text>
+                        <Text style={[styles.cell, styles.cellCost]}>
+                          {formatUsd(metrics.costUsd)}
+                        </Text>
+                      </View>
+                    );
+                  })
+                )}
+              </View>
 
               <Text style={styles.footnote}>
                 Costo estimado con los precios actuales: {formatUsd(data.prices.cpmUsd)} cada 1000
@@ -504,34 +273,6 @@ export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
           ) : null}
         </ScrollView>
       )}
-
-      <CampaignFormModal
-        isOpen={formOpen}
-        campaign={editing}
-        businessName={business?.name ?? ''}
-        onClose={() => {
-          setFormOpen(false);
-          setEditing(null);
-        }}
-        onSave={save}
-      />
-
-      <ConfirmModal
-        visible={toDelete !== null}
-        title="¿Eliminar esta campaña?"
-        description={
-          toDelete
-            ? `«${toDelete.title}» deja de mostrarse y se borran sus estadísticas de este panel.`
-            : undefined
-        }
-        confirmLabel="Eliminar"
-        destructive
-        pending={deleting}
-        onCancel={() => {
-          if (!deleting) setToDelete(null);
-        }}
-        onConfirm={() => void confirmDelete()}
-      />
     </View>
   );
 };
@@ -541,43 +282,6 @@ const Metric: React.FC<{ label: string; value: string }> = ({ label, value }) =>
     <Text style={styles.metricValue}>{value}</Text>
     <Text style={styles.metricLabel}>{label}</Text>
   </View>
-);
-
-const ActionButton: React.FC<{
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  label: string;
-  onPress: () => void;
-  strong?: boolean;
-  danger?: boolean;
-  disabled?: boolean;
-}> = ({ icon, label, onPress, strong = false, danger = false, disabled = false }) => (
-  <Pressable
-    onPress={onPress}
-    disabled={disabled}
-    style={({ pressed }) => [
-      styles.action,
-      strong && styles.actionStrong,
-      disabled && styles.actionDisabled,
-      pressed && styles.pressed,
-    ]}
-    accessibilityRole="button"
-    accessibilityLabel={label}
-  >
-    <Ionicons
-      name={icon}
-      size={13}
-      color={strong ? COLORS.parchment : danger ? COLORS.fucsia : COLORS.ink}
-    />
-    <Text
-      style={[
-        styles.actionLabel,
-        strong && styles.actionLabelStrong,
-        danger && styles.actionLabelDanger,
-      ]}
-    >
-      {label}
-    </Text>
-  </Pressable>
 );
 
 const styles = StyleSheet.create({
@@ -637,14 +341,11 @@ const styles = StyleSheet.create({
     backgroundColor: alpha(COLORS.fucsia, 0.08),
   },
   logoImage: { width: '100%', height: '100%' },
-  businessName: { fontFamily: FONTS.serif, fontSize: 18, lineHeight: 23, color: COLORS.ink },
-  sectionRow: {
-    marginTop: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
+  card: { ...CARD_SURFACE, padding: 14, gap: 10 },
+  cardTitle: { fontFamily: FONTS.serif, fontSize: 18, lineHeight: 23, color: COLORS.ink },
+  meta: { fontFamily: FONTS.sans, fontSize: 11, lineHeight: 16, color: INK_WASH.soft },
   sectionLabel: {
+    marginTop: 6,
     fontFamily: FONTS.sans,
     fontSize: 11,
     fontWeight: '600',
@@ -652,34 +353,12 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: alpha(COLORS.ink, 0.7),
   },
-  addButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.ink,
-  },
-  addLabel: { fontFamily: FONTS.sans, fontSize: 12, fontWeight: '700', color: COLORS.butter },
-  card: { ...CARD_SURFACE, padding: 14, gap: 10 },
-  campaignImage: {
-    width: '100%',
-    aspectRatio: 16 / 9,
-    borderRadius: RADIUS.lg,
-    backgroundColor: COLORS.cream,
-  },
-  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  campaignTitle: { flex: 1, fontFamily: FONTS.serif, fontSize: 18, lineHeight: 23, color: COLORS.ink },
-  body: { ...TEXT.body },
-  meta: { fontFamily: FONTS.sans, fontSize: 11, lineHeight: 16, color: INK_WASH.soft },
-  pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: RADIUS.pill },
-  pillLabel: {
+  warning: {
     fontFamily: FONTS.sans,
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: COLORS.fucsia,
   },
   metrics: { flexDirection: 'row', gap: 6 },
   metric: {
@@ -692,38 +371,8 @@ const styles = StyleSheet.create({
   },
   metricValue: { fontFamily: FONTS.serif, fontSize: 16, lineHeight: 20, color: COLORS.ink },
   metricLabel: { fontFamily: FONTS.sans, fontSize: 9, lineHeight: 12, color: INK_WASH.soft },
-  budgetTrack: {
-    height: 6,
-    borderRadius: RADIUS.pill,
-    backgroundColor: INK_WASH.wash,
-    overflow: 'hidden',
-  },
-  budgetFill: { height: '100%', backgroundColor: COLORS.butter },
-  warning: {
-    fontFamily: FONTS.sans,
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '600',
-    color: COLORS.fucsia,
-  },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  action: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.cream,
-  },
-  actionStrong: { backgroundColor: COLORS.fucsia },
-  actionDisabled: { opacity: 0.5 },
-  actionLabel: { fontFamily: FONTS.sans, fontSize: 11, fontWeight: '600', color: COLORS.ink },
-  actionLabelStrong: { color: COLORS.parchment },
-  actionLabelDanger: { color: COLORS.fucsia },
-  table: { gap: 4, paddingTop: 4, borderTopWidth: 1, borderTopColor: INK_WASH.hairline },
   tableRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 3 },
-  tableHead: { paddingBottom: 4 },
+  tableHead: { paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: INK_WASH.hairline },
   headText: { fontWeight: '700', color: INK_WASH.medium },
   cell: { flex: 1, fontFamily: FONTS.sans, fontSize: 11, color: COLORS.ink, textAlign: 'right' },
   cellDay: { textAlign: 'left' },
