@@ -102,6 +102,80 @@ function localTimeString(date: Date): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())} hs`;
 }
 
+/** A `vaccines` row as the pet profile shows it. */
+export function toVaccine(vaccine: DbVaccine): Vaccine {
+  return {
+    id: vaccine.id,
+    petId: vaccine.pet_id,
+    name: vaccine.name,
+    date: formatLongDate(vaccine.next_due_at ?? vaccine.applied_at),
+    status: vaccineStatus(vaccine.next_due_at),
+    notes: vaccine.notes ?? undefined,
+    appliedOn: vaccine.applied_at,
+    nextDueOn: vaccine.next_due_at,
+  };
+}
+
+/** An `appointments` row in local time. */
+export function toAppointment(appointment: DbAppointment): Appointment {
+  const startsAt = new Date(appointment.starts_at);
+  return {
+    id: appointment.id,
+    petId: appointment.pet_id,
+    title: appointment.title,
+    type: APPOINTMENT_TYPE_LABEL[appointment.type],
+    date: localDateString(startsAt),
+    time: `${pad(startsAt.getHours())}:${pad(startsAt.getMinutes())}`,
+    location: appointment.location ?? '',
+    isUpcoming: startsAt.getTime() > Date.now(),
+  };
+}
+
+/** The calendar entry of a turno. */
+export function appointmentEvent(appointment: DbAppointment): CalendarEvent {
+  const startsAt = new Date(appointment.starts_at);
+  return {
+    id: `cal-turno-${appointment.id}`,
+    petId: appointment.pet_id,
+    type: 'turno',
+    title: appointment.title,
+    date: localDateString(startsAt),
+    time: localTimeString(startsAt),
+    description: appointment.location ?? undefined,
+    sourceId: appointment.id,
+  };
+}
+
+/** Up to two calendar entries per vaccine: the dose applied and the next one due. */
+export function vaccineEvents(vaccine: DbVaccine): CalendarEvent[] {
+  const events: CalendarEvent[] = [];
+  if (vaccine.applied_at) {
+    events.push({
+      id: `cal-vacuna-aplicada-${vaccine.id}`,
+      petId: vaccine.pet_id,
+      type: 'vacuna',
+      title: `Vacuna aplicada: ${vaccine.name}`,
+      date: vaccine.applied_at,
+      time: 'Todo el día',
+      description: vaccine.notes ?? undefined,
+      sourceId: vaccine.id,
+    });
+  }
+  if (vaccine.next_due_at) {
+    events.push({
+      id: `cal-vacuna-${vaccine.id}`,
+      petId: vaccine.pet_id,
+      type: 'vacuna',
+      title: `Próxima dosis: ${vaccine.name}`,
+      date: vaccine.next_due_at,
+      time: 'Todo el día',
+      description: vaccine.notes ?? undefined,
+      sourceId: vaccine.id,
+    });
+  }
+  return events;
+}
+
 function toUserProfile(profile: DbProfile | undefined, profileId: string): UserProfile {
   const joined = profile ? new Date(profile.created_at) : new Date();
   return {
@@ -263,55 +337,14 @@ export async function fetchLoviData(profileId: string): Promise<LoviData> {
     };
   });
 
-  const mappedVaccines: Vaccine[] = vaccines.map((vaccine) => ({
-    id: vaccine.id,
-    petId: vaccine.pet_id,
-    name: vaccine.name,
-    date: formatLongDate(vaccine.next_due_at ?? vaccine.applied_at),
-    status: vaccineStatus(vaccine.next_due_at),
-    notes: vaccine.notes ?? undefined,
-  }));
-
-  const mappedAppointments: Appointment[] = appointments.map((appointment) => {
-    const startsAt = new Date(appointment.starts_at);
-    return {
-      id: appointment.id,
-      petId: appointment.pet_id,
-      title: appointment.title,
-      type: APPOINTMENT_TYPE_LABEL[appointment.type],
-      date: localDateString(startsAt),
-      time: `${pad(startsAt.getHours())}:${pad(startsAt.getMinutes())}`,
-      location: appointment.location ?? '',
-      isUpcoming: startsAt.getTime() > Date.now(),
-    };
-  });
+  const mappedVaccines: Vaccine[] = vaccines.map(toVaccine);
+  const mappedAppointments: Appointment[] = appointments.map(toAppointment);
 
   // The calendar is a view, not a table: appointments + due vaccines + birthdays + memories.
   const currentYear = new Date().getFullYear();
   const calendarEvents: CalendarEvent[] = [
-    ...appointments.map((appointment) => {
-      const startsAt = new Date(appointment.starts_at);
-      return {
-        id: `cal-turno-${appointment.id}`,
-        petId: appointment.pet_id,
-        type: 'turno' as const,
-        title: appointment.title,
-        date: localDateString(startsAt),
-        time: localTimeString(startsAt),
-        description: appointment.location ?? undefined,
-      };
-    }),
-    ...vaccines
-      .filter((vaccine) => vaccine.next_due_at)
-      .map((vaccine) => ({
-        id: `cal-vacuna-${vaccine.id}`,
-        petId: vaccine.pet_id,
-        type: 'vacuna' as const,
-        title: `Vacuna: ${vaccine.name}`,
-        date: vaccine.next_due_at as string,
-        time: 'Todo el día',
-        description: vaccine.notes ?? undefined,
-      })),
+    ...appointments.map(appointmentEvent),
+    ...vaccines.flatMap(vaccineEvents),
     ...pets
       .filter((pet) => pet.birthday)
       .map((pet) => {

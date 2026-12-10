@@ -10,12 +10,13 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { AddVaccineModal } from '../components/AddVaccineModal';
+import { AppointmentFormModal } from '../components/AppointmentFormModal';
 import { AspectImage } from '../components/AspectImage';
 import { CreateAlbumModal } from '../components/CreateAlbumModal';
 import { LoviCard } from '../components/LoviCard';
 import { ManageAlbumMemoriesModal } from '../components/ManageAlbumMemoriesModal';
-import { ScheduleAppointmentModal } from '../components/ScheduleAppointmentModal';
+import { VaccineFormModal } from '../components/VaccineFormModal';
+import type { AppointmentDraft, VaccineDraft } from '../lib/repositories/care';
 import { showMessage } from '../lib/feedback';
 import type { NewAlbumDraft } from '../lib/repositories/albums';
 import { Sticker } from '../components/Sticker';
@@ -47,8 +48,10 @@ interface PetProfileScreenProps {
   onOpenCalendar: () => void;
   onSelectPet: (petId: string) => void;
   onOpenOwnerProfile: (owner: Pet['owner']) => void;
-  onSaveAppointment: (appointment: Omit<Appointment, 'id' | 'isUpcoming'>) => Promise<void>;
-  onSaveVaccine: (vaccine: Omit<Vaccine, 'id'>) => Promise<void>;
+  onSaveAppointment: (draft: AppointmentDraft, appointmentId: string | null) => Promise<void>;
+  onDeleteAppointment: (appointmentId: string) => Promise<void>;
+  onSaveVaccine: (draft: VaccineDraft, vaccineId: string | null) => Promise<void>;
+  onDeleteVaccine: (vaccineId: string) => Promise<void>;
   onCreateAlbum: (album: NewAlbumDraft) => Promise<void>;
   onToggleMemoryInAlbum: (memoryId: string, addToAlbum: boolean, albumId: string) => Promise<void>;
   onDelete?: (memory: LoviMemory) => void;
@@ -95,7 +98,9 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
   onSelectPet,
   onOpenOwnerProfile,
   onSaveAppointment,
+  onDeleteAppointment,
   onSaveVaccine,
+  onDeleteVaccine,
   onCreateAlbum,
   onToggleMemoryInAlbum,
   onDelete,
@@ -103,10 +108,15 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
   onLikeToggle,
 }) => {
   const [activeTab, setActiveTab] = React.useState<TabKey>('recuerdos');
+  // The forms take a list of pets; here it is always this one.
+  const petList = React.useMemo(() => [pet], [pet]);
 
   // One dedicated flag per modal — a vaccine action never opens the appointment sheet (and vice versa).
   const [isAppointmentModalOpen, setIsAppointmentModalOpen] = React.useState(false);
   const [isVaccineModalOpen, setIsVaccineModalOpen] = React.useState(false);
+  // The entry being edited; null while creating a new one.
+  const [editingVaccine, setEditingVaccine] = React.useState<Vaccine | null>(null);
+  const [editingAppointment, setEditingAppointment] = React.useState<Appointment | null>(null);
   const [isManageMemoriesModalOpen, setIsManageMemoriesModalOpen] = React.useState(false);
   const [isCreateAlbumModalOpen, setIsCreateAlbumModalOpen] = React.useState(false);
 
@@ -575,7 +585,10 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
 
             {isActualOwner ? (
               <Pressable
-                onPress={() => setIsVaccineModalOpen(true)}
+                onPress={() => {
+                  setEditingVaccine(null);
+                  setIsVaccineModalOpen(true);
+                }}
                 style={({ pressed }) => [styles.wideButtonOrange, pressed && styles.pressed]}
                 accessibilityRole="button"
                 accessibilityLabel="Registrar nueva vacuna"
@@ -588,9 +601,19 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
             {petVaccines.length > 0 ? (
               <View style={styles.vaccineList}>
                 {petVaccines.map((vaccine, index) => (
-                  <View
+                  <Pressable
                     key={vaccine.id}
-                    style={[styles.vaccineRow, index === 0 && styles.rowWithoutDivider]}
+                    onPress={() => {
+                      setEditingVaccine(vaccine);
+                      setIsVaccineModalOpen(true);
+                    }}
+                    style={({ pressed }) => [
+                      styles.vaccineRow,
+                      index === 0 && styles.rowWithoutDivider,
+                      pressed && styles.pressed,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Editar vacuna ${vaccine.name}`}
                   >
                     <View style={styles.vaccineLeft}>
                       <View style={styles.vaccineIcon}>
@@ -627,7 +650,7 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
                         {vaccine.status}
                       </Text>
                     </View>
-                  </View>
+                  </Pressable>
                 ))}
               </View>
             ) : null}
@@ -639,7 +662,10 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
           <View style={styles.listGap16}>
             {isActualOwner ? (
               <Pressable
-                onPress={() => setIsAppointmentModalOpen(true)}
+                onPress={() => {
+                  setEditingAppointment(null);
+                  setIsAppointmentModalOpen(true);
+                }}
                 style={({ pressed }) => [styles.wideButtonFucsia, pressed && styles.pressed]}
                 accessibilityRole="button"
                 accessibilityLabel="Agendar nuevo turno"
@@ -665,7 +691,10 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
                   </Text>
                   {isActualOwner ? (
                     <Pressable
-                      onPress={() => setIsAppointmentModalOpen(true)}
+                      onPress={() => {
+                  setEditingAppointment(null);
+                  setIsAppointmentModalOpen(true);
+                }}
                       style={({ pressed }) => [styles.fucsiaCompactPill, pressed && styles.pressed]}
                       accessibilityRole="button"
                       accessibilityLabel="Agendar primer turno"
@@ -683,7 +712,16 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
                     const dayLabel = dateParts[2] || '—';
 
                     return (
-                      <View key={appointment.id} style={styles.appointmentCard}>
+                      <Pressable
+                        key={appointment.id}
+                        onPress={() => {
+                          setEditingAppointment(appointment);
+                          setIsAppointmentModalOpen(true);
+                        }}
+                        style={({ pressed }) => [styles.appointmentCard, pressed && styles.pressed]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Editar turno ${appointment.title}`}
+                      >
                         <View style={styles.appointmentLeft}>
                           <View style={styles.dateBadge}>
                             <Text style={styles.dateMonth}>{monthLabel}</Text>
@@ -705,7 +743,8 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
                             </Text>
                           </View>
                         </View>
-                      </View>
+                        <Ionicons name="create-outline" size={16} color={INK_WASH.faint} />
+                      </Pressable>
                     );
                   })}
                 </View>
@@ -729,20 +768,26 @@ export const PetProfileScreen: React.FC<PetProfileScreenProps> = ({
         ) : null}
       </ScrollView>
 
-      {/* Modal 1 — strictly appointment scheduling */}
-      <ScheduleAppointmentModal
+      {/* Modal 1 — turnos: create, edit, delete */}
+      <AppointmentFormModal
         isOpen={isAppointmentModalOpen}
         onClose={() => setIsAppointmentModalOpen(false)}
-        pet={pet}
-        onSaveAppointment={onSaveAppointment}
+        pets={petList}
+        appointment={editingAppointment}
+        initialPetId={pet.id}
+        onSave={onSaveAppointment}
+        onDelete={onDeleteAppointment}
       />
 
-      {/* Modal 2 — strictly vaccine registration */}
-      <AddVaccineModal
+      {/* Modal 2 — vacunas: create, edit, delete */}
+      <VaccineFormModal
         isOpen={isVaccineModalOpen}
         onClose={() => setIsVaccineModalOpen(false)}
-        pet={pet}
-        onSaveVaccine={onSaveVaccine}
+        pets={petList}
+        vaccine={editingVaccine}
+        initialPetId={pet.id}
+        onSave={onSaveVaccine}
+        onDelete={onDeleteVaccine}
       />
 
       {/* Modal 3 — manage already-created memories inside the open album */}

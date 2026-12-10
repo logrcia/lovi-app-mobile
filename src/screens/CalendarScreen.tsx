@@ -3,7 +3,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { AddCareEventModal, type CareEventKind } from '../components/AddCareEventModal';
+import { AppointmentFormModal } from '../components/AppointmentFormModal';
 import { Sticker } from '../components/Sticker';
+import { VaccineFormModal } from '../components/VaccineFormModal';
+import type { AppointmentDraft, VaccineDraft } from '../lib/repositories/care';
 import {
   alpha,
   CARD_SURFACE,
@@ -14,13 +18,28 @@ import {
   RADIUS,
   SCREEN_PADDING,
 } from '../theme';
-import type { CalendarEvent, Pet } from '../types';
+import type { Appointment, CalendarEvent, Pet, Vaccine } from '../types';
 
 interface CalendarScreenProps {
   /** Every pet the signed-in owner has; the agenda merges all of their events. */
   pets: Pet[];
   events: CalendarEvent[];
+  /** Looked up by id to edit the vaccine or turno behind an event. */
+  vaccines: Vaccine[];
+  appointments: Appointment[];
+  onSaveVaccine: (draft: VaccineDraft, vaccineId: string | null) => Promise<void>;
+  onDeleteVaccine: (vaccineId: string) => Promise<void>;
+  onSaveAppointment: (draft: AppointmentDraft, appointmentId: string | null) => Promise<void>;
+  onDeleteAppointment: (appointmentId: string) => Promise<void>;
 }
+
+/** Which form is open, and with what. */
+type FormState =
+  | { kind: 'vacuna'; vaccine: Vaccine | null; petId?: string; date?: string }
+  | { kind: 'turno'; appointment: Appointment | null; petId?: string; date?: string };
+
+/** iOS cannot present a modal while another one is closing; this lets the first one go. */
+const MODAL_SWAP_DELAY_MS = 350;
 
 type MonthCursor = { year: number; month: number };
 
@@ -156,8 +175,44 @@ const buildWeeks = (year: number, month: number): (number | null)[][] => {
   return weeks;
 };
 
-export const CalendarScreen: React.FC<CalendarScreenProps> = ({ pets, events }) => {
+export const CalendarScreen: React.FC<CalendarScreenProps> = ({
+  pets,
+  events,
+  vaccines,
+  appointments,
+  onSaveVaccine,
+  onDeleteVaccine,
+  onSaveAppointment,
+  onDeleteAppointment,
+}) => {
   const today = useToday();
+  const [chooser, setChooser] = React.useState<{ date?: string } | null>(null);
+  const [form, setForm] = React.useState<FormState | null>(null);
+
+  const openChooser = (date?: string) => setChooser({ date });
+
+  const continueFromChooser = (kind: CareEventKind, petId: string) => {
+    const date = chooser?.date;
+    setChooser(null);
+    setTimeout(() => {
+      setForm(
+        kind === 'vacuna'
+          ? { kind, vaccine: null, petId, date }
+          : { kind, appointment: null, petId, date }
+      );
+    }, MODAL_SWAP_DELAY_MS);
+  };
+
+  /** Turnos and vacunas open their form to edit or delete; recuerdos and cumples do not. */
+  const openEvent = (event: CalendarEvent) => {
+    if (event.type === 'turno') {
+      const appointment = appointments.find((item) => item.id === event.sourceId);
+      if (appointment) setForm({ kind: 'turno', appointment });
+    } else if (event.type === 'vacuna') {
+      const vaccine = vaccines.find((item) => item.id === event.sourceId);
+      if (vaccine) setForm({ kind: 'vacuna', vaccine });
+    }
+  };
   const [cursor, setCursor] = React.useState<MonthCursor>({
     year: today.year,
     month: today.month,
@@ -229,6 +284,17 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ pets, events }) 
           </View>
           <Text style={styles.title}>{title}</Text>
         </View>
+        {pets.length > 0 ? (
+          <Pressable
+            onPress={() => openChooser()}
+            style={({ pressed }) => [styles.addButton, pressed && styles.pressedFaint]}
+            accessibilityRole="button"
+            accessibilityLabel="Agregar evento"
+          >
+            <Ionicons name="add" size={18} color={COLORS.parchment} />
+            <Text style={styles.addButtonLabel}>Agregar</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {/* Month navigator + calendar grid */}
@@ -368,6 +434,19 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ pets, events }) 
           ) : null}
         </View>
 
+        {pets.length > 0 ? (
+          <Pressable
+            onPress={() => openChooser(toDateKey(cursor.year, cursor.month, selectedDay))}
+            style={({ pressed }) => [styles.addDayButton, pressed && styles.pressedFaint]}
+            accessibilityRole="button"
+          >
+            <Ionicons name="add-circle-outline" size={18} color={COLORS.fucsia} />
+            <Text style={styles.addDayLabel}>
+              Agregar turno o vacuna el {selectedDay} de {monthName}
+            </Text>
+          </Pressable>
+        ) : null}
+
         {selectedEvents.length === 0 ? (
           <View style={styles.emptyCard}>
             <Ionicons name="calendar" size={28} color={alpha(COLORS.ink, 0.3)} />
@@ -375,8 +454,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ pets, events }) 
               No hay turnos ni recuerdos agendados para el {selectedDay} de {monthName}.
             </Text>
             <Text style={styles.emptyHint}>
-              Tocá los días con colores o círculos amarillos en el calendario para consultar citas y
-              recuerdos.
+              Tocá un día del calendario para ver su agenda o agregarle un turno o una vacuna.
             </Text>
           </View>
         ) : (
@@ -385,8 +463,17 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ pets, events }) 
               const visual = EVENT_VISUALS[event.type];
               const petName = petNameById.get(event.petId);
 
+              const editable = (event.type === 'turno' || event.type === 'vacuna') && !!event.sourceId;
+
               return (
-                <View key={event.id} style={styles.eventCard}>
+                <Pressable
+                  key={event.id}
+                  onPress={() => openEvent(event)}
+                  disabled={!editable}
+                  style={({ pressed }) => [styles.eventCard, pressed && styles.pressedFaint]}
+                  accessibilityRole={editable ? 'button' : undefined}
+                  accessibilityHint={editable ? 'Editar o eliminar' : undefined}
+                >
                   <View style={styles.eventBody}>
                     <View style={[styles.eventIcon, { backgroundColor: visual.background }]}>
                       <Ionicons name={visual.icon} size={20} color={visual.iconColor} />
@@ -412,13 +499,46 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ pets, events }) 
                         </Text>
                       ) : null}
                     </View>
+                    {editable ? (
+                      <Ionicons name="create-outline" size={16} color={INK_WASH.faint} />
+                    ) : null}
                   </View>
-                </View>
+                </Pressable>
               );
             })}
           </View>
         )}
       </View>
+
+      <AddCareEventModal
+        visible={chooser !== null}
+        pets={pets}
+        date={chooser?.date}
+        onClose={() => setChooser(null)}
+        onContinue={continueFromChooser}
+      />
+
+      <VaccineFormModal
+        isOpen={form?.kind === 'vacuna'}
+        onClose={() => setForm(null)}
+        pets={pets}
+        vaccine={form?.kind === 'vacuna' ? form.vaccine : null}
+        initialPetId={form?.kind === 'vacuna' ? form.petId : undefined}
+        initialDate={form?.kind === 'vacuna' ? form.date : undefined}
+        onSave={onSaveVaccine}
+        onDelete={onDeleteVaccine}
+      />
+
+      <AppointmentFormModal
+        isOpen={form?.kind === 'turno'}
+        onClose={() => setForm(null)}
+        pets={pets}
+        appointment={form?.kind === 'turno' ? form.appointment : null}
+        initialPetId={form?.kind === 'turno' ? form.petId : undefined}
+        initialDate={form?.kind === 'turno' ? form.date : undefined}
+        onSave={onSaveAppointment}
+        onDelete={onDeleteAppointment}
+      />
     </ScrollView>
   );
 };
@@ -426,6 +546,39 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ pets, events }) 
 const styles = StyleSheet.create({
   scroll: {
     flex: 1,
+  },
+  addButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.fucsia,
+  },
+  addButtonLabel: {
+    fontFamily: FONTS.sans,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.parchment,
+  },
+  addDayButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: alpha(COLORS.fucsia, 0.4),
+    backgroundColor: alpha(COLORS.fucsia, 0.05),
+  },
+  addDayLabel: {
+    fontFamily: FONTS.sans,
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.fucsia,
   },
   content: {
     paddingHorizontal: SCREEN_PADDING,

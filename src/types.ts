@@ -73,6 +73,10 @@ export interface Vaccine {
   date: string;
   status: 'Al día' | 'Próxima dosis' | 'Para repetir';
   notes?: string;
+  /** `YYYY-MM-DD` of the dose applied, if any. */
+  appliedOn: string | null;
+  /** `YYYY-MM-DD` of the next dose, if any. */
+  nextDueOn: string | null;
 }
 
 export interface Appointment {
@@ -94,6 +98,8 @@ export interface CalendarEvent {
   date: string; // YYYY-MM-DD
   time?: string;
   description?: string;
+  /** The vaccine or appointment behind a 'vacuna' / 'turno' entry, to edit or delete it. */
+  sourceId?: string;
 }
 
 /** Screens reachable from the floating dock. */
