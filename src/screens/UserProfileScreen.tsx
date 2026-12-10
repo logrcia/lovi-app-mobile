@@ -34,7 +34,7 @@ interface UserProfileScreenProps {
   accountRole?: AccountRole;
   /** Registration and review of businesses. Own profile only. */
   onOpenBusinesses?: () => void;
-  /** Stats of your businesses, for business and superadmin accounts. Own profile only. */
+  /** Stats of your businesses, for business accounts. Own profile only. */
   onOpenBusinessPanel?: () => void;
   /** Moderation and business review. Passed only for superadmins. */
   onOpenSuperadmin?: () => void;
@@ -265,15 +265,16 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
 
             <View style={styles.followingCopy}>
               <Text style={styles.followingTitle}>Superadmin</Text>
-              <Text style={styles.followingSubtitle}>Denuncias, contenido oculto y comercios</Text>
+              <Text style={styles.followingSubtitle}>Comercios y denuncias</Text>
             </View>
 
             <Ionicons name="chevron-forward" size={16} color={alpha(COLORS.ink, 0.6)} />
           </Pressable>
         ) : null}
 
-        {/* Business panel — accounts with an approved business, and superadmins */}
-        {isMe && onOpenBusinessPanel && accountRole !== 'user' ? (
+        {/* Business panel — accounts with an approved business. Superadmins see every
+            business's stats inside Superadmin → Comercios instead. */}
+        {isMe && onOpenBusinessPanel && accountRole === 'business' ? (
           <Pressable
             onPress={onOpenBusinessPanel}
             style={({ pressed }) => [

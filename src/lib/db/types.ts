@@ -307,7 +307,6 @@ export type Database = {
           created_at: string
           description: string | null
           happened_at: string
-          hidden_at: string | null
           id: string
           media_duration_seconds: number | null
           media_path: string | null
@@ -321,7 +320,6 @@ export type Database = {
           created_at?: string
           description?: string | null
           happened_at?: string
-          hidden_at?: string | null
           id?: string
           media_duration_seconds?: number | null
           media_path?: string | null
@@ -335,7 +333,6 @@ export type Database = {
           created_at?: string
           description?: string | null
           happened_at?: string
-          hidden_at?: string | null
           id?: string
           media_duration_seconds?: number | null
           media_path?: string | null
@@ -366,7 +363,6 @@ export type Database = {
           author_id: string
           body: string
           created_at: string
-          hidden_at: string | null
           id: string
           memory_id: string
           updated_at: string
@@ -375,7 +371,6 @@ export type Database = {
           author_id?: string
           body: string
           created_at?: string
-          hidden_at?: string | null
           id?: string
           memory_id: string
           updated_at?: string
@@ -384,7 +379,6 @@ export type Database = {
           author_id?: string
           body?: string
           created_at?: string
-          hidden_at?: string | null
           id?: string
           memory_id?: string
           updated_at?: string
@@ -761,13 +755,6 @@ export type Database = {
         }[]
       }
       path_pet_id: { Args: { object_name: string }; Returns: string }
-      restore_content: {
-        Args: {
-          target_id: string
-          target_type: Database["public"]["Enums"]["report_target"]
-        }
-        Returns: undefined
-      }
     }
     Enums: {
       ad_event_kind: "impression" | "click"
@@ -777,7 +764,7 @@ export type Database = {
       business_status: "pending" | "approved" | "paused" | "rejected"
       media_type: "image" | "video" | "audio" | "text"
       report_reason: "spam" | "inappropriate" | "harassment" | "other"
-      report_status: "pending" | "hidden" | "deleted" | "dismissed"
+      report_status: "pending" | "hidden" | "deleted" | "kept"
       report_target: "memory" | "comment"
       notification_type: "follow" | "like" | "comment"
       pet_species: "dog" | "cat" | "rabbit" | "bird" | "other"
@@ -918,7 +905,7 @@ export const Constants = {
       business_status: ["pending", "approved", "paused", "rejected"],
       media_type: ["image", "video", "audio", "text"],
       report_reason: ["spam", "inappropriate", "harassment", "other"],
-      report_status: ["pending", "hidden", "deleted", "dismissed"],
+      report_status: ["pending", "hidden", "deleted", "kept"],
       report_target: ["memory", "comment"],
       notification_type: ["follow", "like", "comment"],
       pet_species: ["dog", "cat", "rabbit", "bird", "other"],

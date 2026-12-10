@@ -120,7 +120,6 @@ export const MemoryCommentsModal: React.FC<MemoryCommentsModalProps> = ({
       body,
       createdAt: formatMemoryStamp(new Date().toISOString()),
       author: { id: currentUserId, name: 'Vos', avatarUrl: null },
-      isHidden: false,
     };
     setComments((previous) => [optimistic, ...previous]);
     setDraft('');
@@ -262,11 +261,6 @@ export const MemoryCommentsModal: React.FC<MemoryCommentsModalProps> = ({
                     </Pressable>
                   ) : null}
                 </View>
-                {comment.isHidden ? (
-                  <Text style={styles.hiddenNote}>
-                    Oculto por moderación: solo lo ven su autor y los administradores.
-                  </Text>
-                ) : null}
                 <Text style={styles.body}>{comment.body}</Text>
               </View>
             </View>
@@ -283,13 +277,6 @@ export const MemoryCommentsModal: React.FC<MemoryCommentsModalProps> = ({
 };
 
 const styles = StyleSheet.create({
-  hiddenNote: {
-    fontFamily: FONTS.sans,
-    fontSize: 10,
-    lineHeight: 14,
-    fontWeight: '600',
-    color: COLORS.fucsia,
-  },
   pressed: {
     opacity: 0.7,
   },

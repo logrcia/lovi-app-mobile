@@ -66,7 +66,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({ target, onClose }) => 
       onClose={onClose}
       eyebrow="moderación"
       title={target?.type === 'comment' ? 'Denunciar comentario' : 'Denunciar recuerdo'}
-      description="Contanos qué pasa. Un administrador lo revisa y decide si lo oculta o lo borra."
+      description="Contanos qué pasa. Un administrador lo revisa y decide si lo borra o lo mantiene."
       accent={COLORS.butter}
       footer={
         <>

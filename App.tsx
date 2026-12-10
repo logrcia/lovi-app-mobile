@@ -750,7 +750,6 @@ function AppShell({ profileId }: { profileId: string }) {
         return (
           <BusinessPanelScreen
             profileId={profileId}
-            isSuperadmin={accountRole === 'superadmin'}
             onBack={() => {
               setViewedUser(null);
               setScreen('userProfile');

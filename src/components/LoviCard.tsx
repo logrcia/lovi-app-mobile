@@ -2,7 +2,7 @@ import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { alpha, COLORS, FONTS, INK_WASH, RADIUS, SHADOWS, TEXT } from '../theme';
+import { alpha, COLORS, INK_WASH, RADIUS, SHADOWS, TEXT } from '../theme';
 import type { LoviMemory, Pet } from '../types';
 import { AspectImage } from './AspectImage';
 import { AudioMemory, VideoMemory } from './MemoryPlayers';
@@ -47,15 +47,6 @@ export const LoviCard: React.FC<LoviCardProps> = ({
 
   return (
     <View style={styles.card}>
-      {memory.isHidden ? (
-        <View style={styles.hiddenBanner}>
-          <Ionicons name="eye-off-outline" size={14} color={COLORS.fucsia} />
-          <Text style={styles.hiddenText}>
-            Oculto por moderación: solo lo ven su dueño y los administradores.
-          </Text>
-        </View>
-      ) : null}
-
       {/* Author */}
       <View style={styles.header}>
         <Pressable
@@ -504,24 +495,6 @@ const styles = StyleSheet.create({
   commentCount: {
     color: INK_WASH.strong,
     fontWeight: '600',
-  },
-  hiddenBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: RADIUS.md,
-    backgroundColor: alpha(COLORS.fucsia, 0.08),
-  },
-  hiddenText: {
-    flex: 1,
-    fontFamily: FONTS.sans,
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: '600',
-    color: COLORS.fucsia,
   },
   reportButton: {
     marginLeft: 'auto',

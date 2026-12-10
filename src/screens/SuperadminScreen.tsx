@@ -19,24 +19,32 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { supabase } from '../lib/db/client';
 import { showMessage } from '../lib/feedback';
 import { osmPointUrl } from '../lib/geo/businessLocation';
+import {
+  formatCtr,
+  formatDay,
+  formatUsd,
+  metricsFor,
+  totalsFor,
+  type Prices,
+} from '../lib/ads/adMetrics';
 import { BUSINESS_CATEGORY_LABEL, BUSINESS_STATUS_LABEL } from '../lib/labels';
+import { fetchAdSettings } from '../lib/repositories/ads';
 import {
   deleteBusiness,
+  fetchBusinessDailyStats,
   listManageableBusinesses,
   setBusinessStatus,
   updateBusiness,
   type Business,
+  type BusinessDayStats,
   type BusinessDraft,
   type BusinessStatus,
   type LogoSource,
 } from '../lib/repositories/businesses';
 import {
-  listHiddenContent,
   listPendingReports,
   moderateReport,
   REPORT_REASON_LABEL,
-  restoreContent,
-  type HiddenItem,
   type ModerationAction,
   type ReportGroup,
 } from '../lib/repositories/reports';
@@ -57,13 +65,12 @@ interface SuperadminScreenProps {
   onBack: () => void;
 }
 
-type Tab = 'reports' | 'hidden' | 'businesses';
+type Tab = 'businesses' | 'reports';
 type BusinessFilter = BusinessStatus | 'all';
 
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'reports', label: 'Denuncias' },
-  { key: 'hidden', label: 'Ocultos' },
   { key: 'businesses', label: 'Comercios' },
+  { key: 'reports', label: 'Denuncias' },
 ];
 
 const FILTERS: { key: BusinessFilter; label: string }[] = [
@@ -83,15 +90,17 @@ interface NoteRequest {
 }
 
 /**
- * Superadmin: community reports (hide, delete or dismiss), hidden content (show again) and
- * every business by status (approve, pause, reject, edit). The database checks the role on
- * every action, so this screen being reachable grants nothing by itself.
+ * Superadmin: every business by status (approve, pause, reject, edit, stats) and community
+ * reports (delete the content or keep it). The database checks the role on every action, so
+ * this screen being reachable grants nothing by itself.
  */
 export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) => {
-  const [tab, setTab] = useState<Tab>('reports');
+  const [tab, setTab] = useState<Tab>('businesses');
   const [reports, setReports] = useState<ReportGroup[] | null>(null);
-  const [hidden, setHidden] = useState<HiddenItem[] | null>(null);
   const [businesses, setBusinesses] = useState<Business[] | null>(null);
+  const [stats, setStats] = useState<BusinessDayStats[]>([]);
+  const [prices, setPrices] = useState<Prices>({ cpmUsd: 0, cpcUsd: 0 });
+  const [statsOpenId, setStatsOpenId] = useState<string | null>(null);
   const [ownerNames, setOwnerNames] = useState<Map<string, string>>(new Map());
   const [filter, setFilter] = useState<BusinessFilter>('pending');
   const [error, setError] = useState<string | null>(null);
@@ -106,10 +115,11 @@ export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) =>
 
   const load = useCallback(async () => {
     try {
-      const [pending, hiddenItems, allBusinesses] = await Promise.all([
+      const [pending, allBusinesses, dailyStats, settings] = await Promise.all([
         listPendingReports(),
-        listHiddenContent(),
         listManageableBusinesses(),
+        fetchBusinessDailyStats(),
+        fetchAdSettings(),
       ]);
       const ownerIds = [...new Set(allBusinesses.map((business) => business.ownerId))];
       const names = new Map<string, string>();
@@ -118,8 +128,12 @@ export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) =>
         for (const profile of data ?? []) names.set(profile.id, profile.name);
       }
       setReports(pending);
-      setHidden(hiddenItems);
       setBusinesses(allBusinesses);
+      setStats(dailyStats);
+      setPrices({
+        cpmUsd: Number(settings?.cpm_usd ?? 0),
+        cpcUsd: Number(settings?.cpc_usd ?? 0),
+      });
       setOwnerNames(names);
       setError(null);
     } catch (unknownError) {
@@ -192,7 +206,6 @@ export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) =>
 
   const counts = {
     reports: reports?.length ?? 0,
-    hidden: hidden?.length ?? 0,
     businesses: businesses?.filter((business) => business.status === 'pending').length ?? 0,
   };
 
@@ -214,7 +227,6 @@ export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) =>
         </View>
 
         <Text style={styles.excerpt}>«{group.excerpt || 'Sin texto (foto, video o audio)'}»</Text>
-        {group.isHidden ? <Text style={styles.warning}>Ya está oculto.</Text> : null}
 
         <View style={styles.reasons}>
           {group.reasons.map((item, index) => (
@@ -228,59 +240,18 @@ export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) =>
 
         <View style={styles.actions}>
           {busy ? <ActivityIndicator size="small" color={COLORS.ink} /> : null}
-          {!group.isHidden ? (
-            <ActionButton
-              icon="eye-off-outline"
-              label="Ocultar"
-              strong
-              disabled={busy}
-              onPress={() => void moderate(group, 'hide')}
-            />
-          ) : null}
           <ActionButton
             icon="trash-outline"
-            label="Borrar"
+            label={group.targetType === 'comment' ? 'Borrar comentario' : 'Borrar recuerdo'}
             danger
             disabled={busy}
             onPress={() => setToDeleteContent(group)}
           />
           <ActionButton
-            icon="close"
-            label="Descartar"
+            icon="checkmark"
+            label="Mantener"
             disabled={busy}
-            onPress={() => void moderate(group, 'dismiss')}
-          />
-        </View>
-      </View>
-    );
-  };
-
-  const renderHidden = (item: HiddenItem) => {
-    const key = `${item.targetType}:${item.id}`;
-    const busy = busyKey === key;
-    return (
-      <View key={key} style={styles.card}>
-        <View style={styles.cardTop}>
-          <View style={styles.kindPill}>
-            <Text style={styles.kindLabel}>{TARGET_LABEL[item.targetType]}</Text>
-          </View>
-          <Text style={styles.meta} numberOfLines={1}>
-            de {item.ownerName}
-          </Text>
-        </View>
-        <Text style={styles.excerpt}>«{item.excerpt || 'Sin texto (foto, video o audio)'}»</Text>
-        <View style={styles.actions}>
-          {busy ? <ActivityIndicator size="small" color={COLORS.ink} /> : null}
-          <ActionButton
-            icon="eye-outline"
-            label="Mostrar de nuevo"
-            strong
-            disabled={busy}
-            onPress={() =>
-              void run(key, 'No pudimos mostrarlo de nuevo', () =>
-                restoreContent(item.targetType, item.id)
-              )
-            }
+            onPress={() => void moderate(group, 'keep')}
           />
         </View>
       </View>
@@ -290,6 +261,9 @@ export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) =>
   const renderBusiness = (business: Business) => {
     const look = BUSINESS_STATUS_STYLE[business.status];
     const busy = busyKey === business.id;
+    const statsOpen = statsOpenId === business.id;
+    const days = stats.filter((row) => row.businessId === business.id);
+    const totals = totalsFor(days, prices);
     return (
       <View key={business.id} style={styles.card}>
         <View style={styles.cardTop}>
@@ -360,6 +334,11 @@ export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) =>
             />
           ) : null}
           <ActionButton
+            icon={statsOpen ? 'chevron-up' : 'stats-chart-outline'}
+            label="Estadísticas"
+            onPress={() => setStatsOpenId(statsOpen ? null : business.id)}
+          />
+          <ActionButton
             icon="create-outline"
             label="Editar"
             disabled={busy}
@@ -382,11 +361,53 @@ export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) =>
             onPress={() => setToDeleteBusiness(business)}
           />
         </View>
+
+        {statsOpen ? (
+          <View style={styles.stats}>
+            <View style={styles.metrics}>
+              <Metric label="Vistas" value={String(totals.impressions)} />
+              <Metric label="Clics" value={String(totals.clicks)} />
+              <Metric label="CTR" value={formatCtr(totals.ctr)} />
+              <Metric label="Costo" value={formatUsd(totals.costUsd)} />
+            </View>
+            {days.length === 0 ? (
+              <Text style={styles.meta}>Todavía no tiene vistas.</Text>
+            ) : (
+              <>
+                <View style={[styles.tableRow, styles.tableHead]}>
+                  <Text style={[styles.cell, styles.cellDay, styles.headText]}>Día</Text>
+                  <Text style={[styles.cell, styles.headText]}>Vistas</Text>
+                  <Text style={[styles.cell, styles.headText]}>Clics</Text>
+                  <Text style={[styles.cell, styles.headText]}>CTR</Text>
+                  <Text style={[styles.cell, styles.cellCost, styles.headText]}>Costo</Text>
+                </View>
+                {days.map((day) => {
+                  const metrics = metricsFor(day.impressions, day.clicks, prices);
+                  return (
+                    <View key={day.day} style={styles.tableRow}>
+                      <Text style={[styles.cell, styles.cellDay]}>{formatDay(day.day)}</Text>
+                      <Text style={styles.cell}>{day.impressions}</Text>
+                      <Text style={styles.cell}>{day.clicks}</Text>
+                      <Text style={styles.cell}>{formatCtr(metrics.ctr)}</Text>
+                      <Text style={[styles.cell, styles.cellCost]}>
+                        {formatUsd(metrics.costUsd)}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </>
+            )}
+            <Text style={styles.hint}>
+              Costo estimado: {formatUsd(prices.cpmUsd)} cada 1000 vistas y{' '}
+              {formatUsd(prices.cpcUsd)} por clic. Días en hora de Argentina.
+            </Text>
+          </View>
+        ) : null}
       </View>
     );
   };
 
-  const loaded = reports !== null && hidden !== null && businesses !== null;
+  const loaded = reports !== null && businesses !== null;
 
   return (
     <View style={styles.screen}>
@@ -450,19 +471,6 @@ export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) =>
               <EmptyCard text="No hay denuncias pendientes." />
             ) : (
               reports.map(renderReport)
-            )
-          ) : null}
-
-          {loaded && tab === 'hidden' ? (
-            hidden.length === 0 ? (
-              <EmptyCard text="No hay contenido oculto." />
-            ) : (
-              <>
-                <Text style={styles.hint}>
-                  Solo lo ven su dueño o autor y los superadmins.
-                </Text>
-                {hidden.map(renderHidden)}
-              </>
             )
           ) : null}
 
@@ -550,7 +558,7 @@ export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) =>
       <ConfirmModal
         visible={toDeleteContent !== null}
         title={toDeleteContent?.targetType === 'comment' ? '¿Borrar el comentario?' : '¿Borrar el recuerdo?'}
-        description="Se borra para siempre, para todos, y se cierran sus denuncias. Si dudás, mejor ocultalo."
+        description="Se borra para siempre, para todos, y se cierran sus denuncias."
         confirmLabel="Borrar"
         destructive
         pending={deleting}
@@ -579,6 +587,13 @@ export const SuperadminScreen: React.FC<SuperadminScreenProps> = ({ onBack }) =>
     </View>
   );
 };
+
+const Metric: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+  <View style={styles.metric}>
+    <Text style={styles.metricValue}>{value}</Text>
+    <Text style={styles.metricLabel}>{label}</Text>
+  </View>
+);
 
 const EmptyCard: React.FC<{ text: string }> = ({ text }) => (
   <View style={styles.card}>
@@ -740,6 +755,29 @@ const styles = StyleSheet.create({
   actionLabel: { fontFamily: FONTS.sans, fontSize: 11, fontWeight: '600', color: COLORS.ink },
   actionLabelStrong: { color: COLORS.parchment },
   actionLabelDanger: { color: COLORS.fucsia },
+  stats: {
+    gap: 6,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: INK_WASH.hairline,
+  },
+  metrics: { flexDirection: 'row', gap: 6 },
+  metric: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.cream,
+    gap: 2,
+  },
+  metricValue: { fontFamily: FONTS.serif, fontSize: 16, lineHeight: 20, color: COLORS.ink },
+  metricLabel: { fontFamily: FONTS.sans, fontSize: 9, lineHeight: 12, color: INK_WASH.soft },
+  tableRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 3 },
+  tableHead: { paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: INK_WASH.hairline },
+  headText: { fontWeight: '700', color: INK_WASH.medium },
+  cell: { flex: 1, fontFamily: FONTS.sans, fontSize: 11, color: COLORS.ink, textAlign: 'right' },
+  cellDay: { textAlign: 'left' },
+  cellCost: { flex: 1.4 },
   input: {
     minHeight: 72,
     textAlignVertical: 'top',

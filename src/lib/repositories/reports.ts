@@ -4,7 +4,7 @@ import { formatMemoryStamp } from './loviData';
 
 export type ReportReason = Database['public']['Enums']['report_reason'];
 export type ReportTarget = Database['public']['Enums']['report_target'];
-export type ModerationAction = 'hide' | 'delete' | 'dismiss';
+export type ModerationAction = 'delete' | 'keep';
 
 export const REPORT_REASON_LABEL = {
   spam: 'Spam o publicidad',
@@ -24,16 +24,6 @@ export interface ReportGroup {
   ownerName: string;
   reasons: { reason: ReportReason; details: string | null; reporterName: string }[];
   firstReportedAt: string;
-  /** Whether the content is already hidden (hidden by another path). */
-  isHidden: boolean;
-}
-
-export interface HiddenItem {
-  targetType: ReportTarget;
-  id: string;
-  excerpt: string;
-  ownerName: string;
-  ownerAvatarUrl: string | null;
 }
 
 function readableError(message: string): string {
@@ -105,25 +95,6 @@ export async function listPendingReports(): Promise<ReportGroup[]> {
     rows.flatMap((row) => [row.reporter_id, row.content_owner_id ?? ''])
   );
 
-  // Hidden state of the reported content (superadmins can read hidden rows).
-  const memoryIds = rows.flatMap((row) => (row.memory_id ? [row.memory_id] : []));
-  const commentIds = rows.flatMap((row) => (row.comment_id ? [row.comment_id] : []));
-  const hidden = new Set<string>();
-  if (memoryIds.length > 0) {
-    const { data: memories } = await supabase
-      .from('memories')
-      .select('id, hidden_at')
-      .in('id', memoryIds);
-    for (const memory of memories ?? []) if (memory.hidden_at) hidden.add(memory.id);
-  }
-  if (commentIds.length > 0) {
-    const { data: comments } = await supabase
-      .from('memory_comments')
-      .select('id, hidden_at')
-      .in('id', commentIds);
-    for (const comment of comments ?? []) if (comment.hidden_at) hidden.add(comment.id);
-  }
-
   const groups = new Map<string, ReportGroup>();
   for (const row of rows) {
     const targetId = row.memory_id ?? row.comment_id;
@@ -144,7 +115,6 @@ export async function listPendingReports(): Promise<ReportGroup[]> {
       ownerName: (row.content_owner_id && people.get(row.content_owner_id)?.name) || 'Cuenta de Lovi',
       reasons: [reason],
       firstReportedAt: formatMemoryStamp(row.created_at),
-      isHidden: hidden.has(targetId),
     });
   }
   return [...groups.values()];
@@ -154,66 +124,6 @@ export async function moderateReport(reportId: string, action: ModerationAction)
   const { error } = await supabase.rpc('moderate_report', {
     target_report_id: reportId,
     action,
-  });
-  if (error) throw new Error(readableError(error.message));
-}
-
-/** Superadmin: everything currently hidden, newest first. */
-export async function listHiddenContent(): Promise<HiddenItem[]> {
-  const [memories, comments] = await Promise.all([
-    supabase
-      .from('memories')
-      .select('id, title, description, hidden_at, pet_id')
-      .not('hidden_at', 'is', null)
-      .order('hidden_at', { ascending: false }),
-    supabase
-      .from('memory_comments')
-      .select('id, body, hidden_at, author_id')
-      .not('hidden_at', 'is', null)
-      .order('hidden_at', { ascending: false }),
-  ]);
-  if (memories.error) throw new Error(readableError(memories.error.message));
-  if (comments.error) throw new Error(readableError(comments.error.message));
-
-  const petIds = [...new Set((memories.data ?? []).map((memory) => memory.pet_id))];
-  const { data: pets } = petIds.length
-    ? await supabase.from('pets').select('id, owner_id').in('id', petIds)
-    : { data: [] as { id: string; owner_id: string }[] };
-  const ownerByPet = new Map((pets ?? []).map((pet) => [pet.id, pet.owner_id]));
-
-  const people = await namesFor([
-    ...(comments.data ?? []).map((comment) => comment.author_id),
-    ...[...ownerByPet.values()],
-  ]);
-
-  return [
-    ...(memories.data ?? []).map((memory) => {
-      const owner = people.get(ownerByPet.get(memory.pet_id) ?? '');
-      return {
-        targetType: 'memory' as const,
-        id: memory.id,
-        excerpt: [memory.title, memory.description].filter(Boolean).join(' — '),
-        ownerName: owner?.name ?? 'Cuenta de Lovi',
-        ownerAvatarUrl: owner?.avatarUrl ?? null,
-      };
-    }),
-    ...(comments.data ?? []).map((comment) => {
-      const owner = people.get(comment.author_id);
-      return {
-        targetType: 'comment' as const,
-        id: comment.id,
-        excerpt: comment.body,
-        ownerName: owner?.name ?? 'Cuenta de Lovi',
-        ownerAvatarUrl: owner?.avatarUrl ?? null,
-      };
-    }),
-  ];
-}
-
-export async function restoreContent(targetType: ReportTarget, targetId: string): Promise<void> {
-  const { error } = await supabase.rpc('restore_content', {
-    target_type: targetType,
-    target_id: targetId,
   });
   if (error) throw new Error(readableError(error.message));
 }
