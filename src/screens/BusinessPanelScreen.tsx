@@ -81,7 +81,8 @@ export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
       // Your approved or paused businesses; a superadmin also sees everyone's.
       const businesses = allBusinesses.filter(
         (business) =>
-          business.status !== 'pending' && (isSuperadmin || business.ownerId === profileId)
+          (business.status === 'approved' || business.status === 'paused') &&
+          (isSuperadmin || business.ownerId === profileId)
       );
       setData({
         businesses,

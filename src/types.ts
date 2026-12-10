@@ -55,6 +55,11 @@ export interface LoviMemory {
   /** True when the signed-in profile has a row for this memory in `memory_likes`. */
   isLiked: boolean;
   albumId?: string;
+  /**
+   * Hidden by a superadmin. Only the pet owner and superadmins receive hidden memories, so
+   * when this is true the card tells them that nobody else sees it.
+   */
+  isHidden?: boolean;
 }
 
 export interface Album {

@@ -7,6 +7,8 @@ export interface MemoryCommentView {
   body: string;
   createdAt: string;
   author: { id: string; name: string; avatarUrl: string | null };
+  /** Hidden by a superadmin: only its author and superadmins receive it. */
+  isHidden: boolean;
 }
 
 /** Supabase speaks English; the composer speaks Spanish. */
@@ -57,6 +59,7 @@ export async function listComments(memoryId: string): Promise<MemoryCommentView[
         name: author?.name ?? 'Cuenta de Lovi',
         avatarUrl: mediaUrl(author?.avatar_path ?? null),
       },
+      isHidden: comment.hidden_at !== null,
     };
   });
 }

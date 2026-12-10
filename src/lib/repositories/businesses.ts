@@ -20,6 +20,8 @@ export interface Business {
   status: BusinessStatus;
   /** True once an admin approved it and nothing changed since: the owner can resume it. */
   wasApproved: boolean;
+  /** Why a superadmin rejected or paused it, for the owner. */
+  reviewNote: string | null;
 }
 
 export interface BusinessDraft {
@@ -89,6 +91,7 @@ function toBusiness(row: BusinessRow): Business {
     longitude: row.longitude,
     status: row.status,
     wasApproved: row.approved_at !== null,
+    reviewNote: row.review_note,
   };
 }
 
@@ -142,8 +145,18 @@ export async function updateBusiness(
   if (logo) await attachLogo(businessId, logo);
 }
 
-export async function setBusinessStatus(businessId: string, status: BusinessStatus): Promise<void> {
-  const { error } = await supabase.from('businesses').update({ status }).eq('id', businessId);
+/**
+ * Changes the status. `reviewNote` is only kept by the database when a superadmin sends it
+ * (to explain a rejection or a pause); for owners it is ignored.
+ */
+export async function setBusinessStatus(
+  businessId: string,
+  status: BusinessStatus,
+  reviewNote?: string | null
+): Promise<void> {
+  const changes =
+    reviewNote === undefined ? { status } : { status, review_note: reviewNote?.trim() || null };
+  const { error } = await supabase.from('businesses').update(changes).eq('id', businessId);
   if (error) throw new Error(readableError(error.message));
 }
 

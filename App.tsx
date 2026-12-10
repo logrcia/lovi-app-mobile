@@ -846,6 +846,7 @@ function AppShell({ profileId }: { profileId: string }) {
       <MemoryCommentsModal
         visible={commentsMemory !== null}
         memory={commentsMemory}
+        currentUserId={profileId}
         onClose={() => setCommentsMemory(null)}
         onCommentCreated={handleCommentCreated}
       />

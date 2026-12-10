@@ -52,4 +52,5 @@ export const BUSINESS_STATUS_LABEL = {
   pending: 'En revisión',
   approved: 'Aprobado',
   paused: 'Pausado',
+  rejected: 'Rechazado',
 } satisfies Record<DbBusinessStatus, string>;

@@ -236,6 +236,7 @@ export async function fetchLoviData(profileId: string): Promise<LoviData> {
         commentsCount: commentsByMemory.get(memory.id) ?? 0,
         likesCount: likesByMemory.get(memory.id) ?? 0,
         isLiked: likedMemoryIds.has(memory.id),
+        isHidden: memory.hidden_at !== null,
       };
     });
 
