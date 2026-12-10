@@ -26,6 +26,10 @@ interface CalendarScreenProps {
   appointments: Appointment[];
   onSaveAppointment: (draft: AppointmentDraft, appointmentId: string | null) => Promise<void>;
   onDeleteAppointment: (appointmentId: string) => Promise<void>;
+  /** Opens a recuerdo; the date is the selected day, to come back to it. */
+  onOpenMemory: (memoryId: string, date: string) => void;
+  /** YYYY-MM-DD to open on, e.g. when coming back from a recuerdo. Today otherwise. */
+  initialDate?: string;
 }
 
 /** The turno form: a new one for a day, or an existing one to edit. */
@@ -142,6 +146,17 @@ const toDateKey = (year: number, month: number, day: number) =>
 
 const getDaysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
 
+/** The inverse of toDateKey; `null` for a missing or malformed key. */
+const parseDateKey = (key: string | undefined): { year: number; month: number; day: number } | null => {
+  const match = key ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(key) : null;
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  if (month < 0 || month > 11 || day < 1 || day > getDaysInMonth(year, month)) return null;
+  return { year, month, day };
+};
+
 /** Monday-first offset: JS returns 0=Sunday, we rotate so 0=Monday. */
 const getMondayFirstOffset = (year: number, month: number) =>
   (new Date(year, month, 1).getDay() + 6) % 7;
@@ -171,18 +186,28 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   appointments,
   onSaveAppointment,
   onDeleteAppointment,
+  onOpenMemory,
+  initialDate,
 }) => {
   const today = useToday();
   const [form, setForm] = React.useState<FormState | null>(null);
 
+  const initial = parseDateKey(initialDate);
   const [cursor, setCursor] = React.useState<MonthCursor>({
-    year: today.year,
-    month: today.month,
+    year: initial?.year ?? today.year,
+    month: initial?.month ?? today.month,
   });
-  const [selectedDay, setSelectedDay] = React.useState(today.day);
+  const [selectedDay, setSelectedDay] = React.useState(initial?.day ?? today.day);
 
-  /** Turnos and vaccinations open their form to edit or delete; recuerdos and cumples do not. */
+  /**
+   * Turnos and vaccinations open their form to edit or delete; recuerdos open the memory.
+   * Cumples do nothing.
+   */
   const openEvent = (event: CalendarEvent) => {
+    if (event.memoryId) {
+      onOpenMemory(event.memoryId, toDateKey(cursor.year, cursor.month, selectedDay));
+      return;
+    }
     const appointment = appointments.find((item) => item.id === event.sourceId);
     if (appointment) setForm({ appointment });
   };
@@ -421,15 +446,18 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
               const petName = petNameById.get(event.petId);
 
               const editable = !!event.sourceId;
+              const opensMemory = !!event.memoryId;
 
               return (
                 <Pressable
                   key={event.id}
                   onPress={() => openEvent(event)}
-                  disabled={!editable}
+                  disabled={!editable && !opensMemory}
                   style={({ pressed }) => [styles.eventCard, pressed && styles.pressedFaint]}
-                  accessibilityRole={editable ? 'button' : undefined}
-                  accessibilityHint={editable ? 'Editar o eliminar' : undefined}
+                  accessibilityRole={editable || opensMemory ? 'button' : undefined}
+                  accessibilityHint={
+                    editable ? 'Editar o eliminar' : opensMemory ? 'Ver el recuerdo' : undefined
+                  }
                 >
                   <View style={styles.eventBody}>
                     <View style={[styles.eventIcon, { backgroundColor: visual.background }]}>
@@ -458,6 +486,9 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                     </View>
                     {editable ? (
                       <Ionicons name="create-outline" size={16} color={INK_WASH.faint} />
+                    ) : null}
+                    {opensMemory ? (
+                      <Ionicons name="chevron-forward" size={16} color={INK_WASH.faint} />
                     ) : null}
                   </View>
                 </Pressable>

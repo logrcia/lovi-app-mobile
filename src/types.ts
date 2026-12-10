@@ -88,6 +88,8 @@ export interface CalendarEvent {
   description?: string;
   /** The appointment behind a 'turno' or 'vacuna' entry, to edit or delete it. */
   sourceId?: string;
+  /** The memory behind a 'recuerdo' entry, to open it. */
+  memoryId?: string;
 }
 
 /** Screens reachable from the floating dock. */
@@ -99,6 +101,7 @@ export type ScreenType =
   | 'petProfile'
   | 'createMemory'
   | 'notifications'
+  | 'memoryDetail'
   | 'businesses'
   | 'businessPanel'
   | 'superadmin';
