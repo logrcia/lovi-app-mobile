@@ -7,7 +7,7 @@ import { LoviCard } from '../components/LoviCard';
 import { NotificationBell } from '../components/NotificationBell';
 import { SponsoredCard } from '../components/SponsoredCard';
 import type { SponsoredAdsState } from '../lib/hooks/useSponsoredAds';
-import { Sticker } from '../components/Sticker';
+import { LoviLogo } from '../components/LoviLogo';
 import {
   alpha,
   COLORS,
@@ -88,9 +88,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.empty}>
-          <Sticker variant="butter" rotation="none" style={styles.emptySticker}>
-            tu diario social
-          </Sticker>
+          <LoviLogo height={44} />
 
           <View style={styles.emptyCard}>
             <View style={styles.emptySparkle}>
@@ -135,9 +133,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <View style={styles.header}>
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
-            <Sticker variant="butter" rotation="none">
-              tu diario social
-            </Sticker>
+            <LoviLogo height={30} />
             <Text style={styles.greeting}>
               {ownerFirstName ? 'Hola, ' : 'Hola'}
               {ownerFirstName ? (
@@ -385,9 +381,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 20,
     marginVertical: 32,
-  },
-  emptySticker: {
-    alignSelf: 'center',
   },
   emptyCard: {
     alignSelf: 'stretch',
