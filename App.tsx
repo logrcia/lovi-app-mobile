@@ -47,6 +47,20 @@ import { CalendarScreen } from './src/screens/CalendarScreen';
 import { CreateMemoryScreen } from './src/screens/CreateMemoryScreen';
 import { ExploreScreen } from './src/screens/ExploreScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
+import { syncMyReminders } from './src/lib/repositories/notifications';
+import {
+  clearLocalReminders,
+  ensureNotificationPermission,
+  hasNotificationPermission,
+  LOCAL_REMINDERS_SUPPORTED,
+  syncLocalReminders,
+} from './src/lib/reminders/localReminders';
+import {
+  DEFAULT_REMINDER_SETTINGS,
+  fetchReminderSettings,
+  saveReminderSettings,
+  type ReminderSettings,
+} from './src/lib/reminders/settings';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { PetProfileScreen } from './src/screens/PetProfileScreen';
 import { UserProfileScreen } from './src/screens/UserProfileScreen';
@@ -195,6 +209,85 @@ function AppShell({ profileId }: { profileId: string }) {
   const myPets = useMemo(() => pets.filter((pet) => pet.isMine), [pets]);
   const myPetIds = useMemo(() => new Set(myPets.map((pet) => pet.id)), [myPets]);
   const followingPets = useMemo(() => pets.filter((pet) => pet.isFollowing), [pets]);
+
+  // ——— Reminders ————————————————————————————————————————————————
+  const [reminderSettings, setReminderSettings] = useState<ReminderSettings>(
+    DEFAULT_REMINDER_SETTINGS
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchReminderSettings(profileId).then((settings) => {
+      if (!cancelled) setReminderSettings(settings);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [profileId]);
+
+  const myAppointments = useMemo(
+    () => appointments.filter((appointment) => myPetIds.has(appointment.petId)),
+    [appointments, myPetIds]
+  );
+  const petNameById = useMemo(() => new Map(myPets.map((pet) => [pet.id, pet.name])), [myPets]);
+
+  /**
+   * Every change to the turnos (create, edit, delete, a reload) or to the setting re-syncs:
+   * the bell gets the reminders that are close, and the phone's scheduled notifications are
+   * rebuilt from scratch. Debounced so a save plus its reconciling reload sync once.
+   */
+  useEffect(() => {
+    if (!remote.data) return;
+    const timer = setTimeout(() => {
+      void (async () => {
+        if (!reminderSettings.enabled) {
+          await clearLocalReminders().catch(() => undefined);
+          return;
+        }
+        await syncMyReminders();
+        refreshUnread();
+        if (!LOCAL_REMINDERS_SUPPORTED) return;
+        // Ask for permission the first time there is something to remind, not at launch.
+        const allowed =
+          (await hasNotificationPermission()) ||
+          (myAppointments.some((appointment) => appointment.isUpcoming) &&
+            (await ensureNotificationPermission()) === 'granted');
+        if (allowed) {
+          await syncLocalReminders(myAppointments, petNameById).catch((unknownError: unknown) =>
+            console.warn('[lovi] No se pudieron programar los recordatorios:', unknownError)
+          );
+        }
+      })();
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [remote.data, myAppointments, petNameById, reminderSettings.enabled, refreshUnread]);
+
+  const handleChangeReminderSettings = useCallback(
+    async (next: ReminderSettings) => {
+      const previous = reminderSettings;
+      setReminderSettings(next);
+      try {
+        await saveReminderSettings(profileId, next);
+      } catch (unknownError) {
+        setReminderSettings(previous);
+        showMessage(
+          'No pudimos guardar el cambio',
+          unknownError instanceof Error ? unknownError.message : 'Probá de nuevo.'
+        );
+        return;
+      }
+      if (next.enabled && !previous.enabled && LOCAL_REMINDERS_SUPPORTED) {
+        const permission = await ensureNotificationPermission();
+        if (permission === 'denied') {
+          showMessage(
+            'Las notificaciones están bloqueadas',
+            'Los recordatorios van a aparecer en la campana. Para recibirlos también en el celular, activá las notificaciones de Lovi en los ajustes del teléfono.'
+          );
+        }
+      }
+    },
+    [profileId, reminderSettings]
+  );
 
   /**
    * The calendar belongs to the owner: every event whose pet they own, so a second pet's
@@ -674,6 +767,7 @@ function AppShell({ profileId }: { profileId: string }) {
             profileId={profileId}
             onBack={() => setScreen('home')}
             onAllRead={unread.clear}
+            onOpenCalendar={() => setScreen('calendar')}
             onOpenPet={openPetProfile}
             onOpenActor={(actor) =>
               openOwnerProfile({
@@ -748,6 +842,8 @@ function AppShell({ profileId }: { profileId: string }) {
             followingPets={followingPets}
             currentUserId={profileId}
             onSignOut={() => {
+              // The next account on this phone must not get this one's reminders.
+              void clearLocalReminders().catch(() => undefined);
               signOut().catch((unknownError: unknown) => {
                 showMessage(
                   'No pudimos cerrar la sesión',
@@ -773,6 +869,8 @@ function AppShell({ profileId }: { profileId: string }) {
             onOpenSuperadmin={
               accountRole === 'superadmin' ? () => setScreen('superadmin') : undefined
             }
+            reminderSettings={reminderSettings}
+            onChangeReminderSettings={handleChangeReminderSettings}
           />
         );
 

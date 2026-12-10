@@ -15,6 +15,7 @@ import {
   listNotifications,
   markAllNotificationsRead,
   type AppNotification,
+  syncMyReminders,
   type NotificationKind,
 } from '../lib/repositories/notifications';
 import {
@@ -37,6 +38,8 @@ interface NotificationsScreenProps {
   onOpenPet: (petId: string) => void;
   onOpenActor: (actor: AppNotification['actor']) => void;
   onOpenComments: (memoryId: string) => void;
+  /** Reminders open the calendar. */
+  onOpenCalendar: () => void;
 }
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -45,7 +48,19 @@ const KIND_ICON: Record<NotificationKind, { icon: IoniconName; color: string }> 
   follow: { icon: 'person-add', color: COLORS.navy },
   like: { icon: 'heart', color: COLORS.fucsia },
   comment: { icon: 'chatbubble', color: COLORS.orange },
+  reminder: { icon: 'alarm', color: COLORS.fucsia },
 };
+
+/** "mañana a las 16:00", "el 14 dic a las 12:00". */
+function formatReminderMoment(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  const startOfDay = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate());
+  const days = Math.round((startOfDay(date).getTime() - startOfDay(now).getTime()) / 86_400_000);
+  if (days === 0) return `hoy a las ${time}`;
+  if (days === 1) return `mañana a las ${time}`;
+  return `el ${date.getDate()} ${MONTHS_SHORT[date.getMonth()]} a las ${time}`;
+}
 
 const MONTHS_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -79,6 +94,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
   onOpenPet,
   onOpenActor,
   onOpenComments,
+  onOpenCalendar,
 }) => {
   const [items, setItems] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +107,8 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
 
   const load = useCallback(async () => {
     try {
+      // Turnos that became close since the last visit show up before the list is read.
+      await syncMyReminders();
       const next = await listNotifications(profileId);
       setItems(next);
       setError(null);
@@ -115,7 +133,8 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
   };
 
   const handlePress = (item: AppNotification) => {
-    if (item.kind === 'follow') onOpenActor(item.actor);
+    if (item.kind === 'reminder') onOpenCalendar();
+    else if (item.kind === 'follow') onOpenActor(item.actor);
     else if (item.kind === 'comment' && item.memory) onOpenComments(item.memory.id);
     else onOpenPet(item.pet.id);
   };
@@ -194,7 +213,11 @@ const NotificationRow: React.FC<{ item: AppNotification; onPress: () => void }> 
       accessibilityRole="button"
     >
       <View style={styles.avatarWrap}>
-        {item.actor.avatarUrl ? (
+        {item.kind === 'reminder' ? (
+          <View style={[styles.avatar, styles.reminderAvatar]}>
+            <Ionicons name="calendar" size={18} color={COLORS.fucsia} />
+          </View>
+        ) : item.actor.avatarUrl ? (
           <Image source={{ uri: item.actor.avatarUrl }} style={styles.avatar} />
         ) : (
           <View style={[styles.avatar, styles.avatarFallback]}>
@@ -208,8 +231,25 @@ const NotificationRow: React.FC<{ item: AppNotification; onPress: () => void }> 
 
       <View style={styles.rowText}>
         <Text style={styles.message}>
-          <Text style={styles.strong}>{item.actor.name}</Text>
-          {item.kind === 'follow' ? (
+          {item.kind === 'reminder' ? (
+            <>
+              {item.reminder?.isVaccination ? 'Vacuna de ' : 'Turno de '}
+              <Text style={styles.strong}>{item.pet.name}</Text>
+              {item.reminder ? (
+                <>
+                  {' '}
+                  {formatReminderMoment(item.reminder.startsAt)}
+                  {': '}
+                  <Text style={styles.strong}>{item.reminder.title}</Text>
+                </>
+              ) : (
+                ' próximamente'
+              )}
+            </>
+          ) : (
+            <Text style={styles.strong}>{item.actor.name}</Text>
+          )}
+          {item.kind === 'reminder' ? null : item.kind === 'follow' ? (
             <>
               {' empezó a seguir a '}
               <Text style={styles.strong}>{item.pet.name}</Text>
@@ -318,6 +358,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: COLORS.butter,
+  },
+  reminderAvatar: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: alpha(COLORS.fucsia, 0.12),
   },
   avatarInitial: {
     fontFamily: FONTS.serif,

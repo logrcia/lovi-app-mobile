@@ -435,7 +435,8 @@ export type Database = {
       }
       notifications: {
         Row: {
-          actor_id: string
+          actor_id: string | null
+          appointment_id: string | null
           comment_id: string | null
           created_at: string
           id: string
@@ -443,10 +444,12 @@ export type Database = {
           pet_id: string
           read_at: string | null
           recipient_id: string
+          remind_for: string | null
           type: Database["public"]["Enums"]["notification_type"]
         }
         Insert: {
-          actor_id: string
+          actor_id?: string | null
+          appointment_id?: string | null
           comment_id?: string | null
           created_at?: string
           id?: string
@@ -454,10 +457,12 @@ export type Database = {
           pet_id: string
           read_at?: string | null
           recipient_id: string
+          remind_for: string | null
           type: Database["public"]["Enums"]["notification_type"]
         }
         Update: {
-          actor_id?: string
+          actor_id?: string | null
+          appointment_id?: string | null
           comment_id?: string | null
           created_at?: string
           id?: string
@@ -465,6 +470,7 @@ export type Database = {
           pet_id?: string
           read_at?: string | null
           recipient_id?: string
+          remind_for?: string | null
           type?: Database["public"]["Enums"]["notification_type"]
         }
         Relationships: [
@@ -615,6 +621,24 @@ export type Database = {
         }
         Relationships: []
       }
+      reminder_settings: {
+        Row: {
+          enabled: boolean
+          profile_id: string
+          updated_at: string
+        }
+        Insert: {
+          enabled?: boolean
+          profile_id: string
+          updated_at?: string
+        }
+        Update: {
+          enabled?: boolean
+          profile_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       reports: {
         Row: {
           comment_id: string | null
@@ -739,6 +763,7 @@ export type Database = {
         Args: { action: string; target_report_id: string }
         Returns: undefined
       }
+      sync_my_reminders: { Args: never; Returns: number }
       nearby_businesses: {
         Args: { user_lat: number; user_lng: number }
         Returns: {
@@ -766,7 +791,7 @@ export type Database = {
       report_reason: "spam" | "inappropriate" | "harassment" | "other"
       report_status: "pending" | "hidden" | "deleted" | "kept"
       report_target: "memory" | "comment"
-      notification_type: "follow" | "like" | "comment"
+      notification_type: "follow" | "like" | "comment" | "reminder"
       pet_species: "dog" | "cat" | "rabbit" | "bird" | "other"
     }
     CompositeTypes: {
@@ -907,7 +932,7 @@ export const Constants = {
       report_reason: ["spam", "inappropriate", "harassment", "other"],
       report_status: ["pending", "hidden", "deleted", "kept"],
       report_target: ["memory", "comment"],
-      notification_type: ["follow", "like", "comment"],
+      notification_type: ["follow", "like", "comment", "reminder"],
       pet_species: ["dog", "cat", "rabbit", "bird", "other"],
     },
   },
