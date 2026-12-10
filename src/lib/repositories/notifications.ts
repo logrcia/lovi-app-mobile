@@ -14,6 +14,13 @@ export interface AppNotification {
   memory: { id: string; title: string } | null;
   /** The comment text, for `comment` notifications. */
   commentBody: string | null;
+  /** The turno a `reminder` announces; null for the other kinds or if it was deleted. */
+  reminder: {
+    title: string;
+    isVaccination: boolean;
+    /** ISO start time. */
+    startsAt: string;
+  } | null;
 }
 
 /** The list is a recent-activity inbox, not an archive. */
@@ -44,8 +51,9 @@ export async function listNotifications(profileId: string): Promise<AppNotificat
   const petIds = unique(rows.map((row) => row.pet_id));
   const memoryIds = unique(rows.map((row) => row.memory_id));
   const commentIds = unique(rows.map((row) => row.comment_id));
+  const appointmentIds = unique(rows.map((row) => row.appointment_id));
 
-  const [profiles, pets, memories, comments] = await Promise.all([
+  const [profiles, pets, memories, comments, appointments] = await Promise.all([
     supabase.from('profiles').select('id, name, handle, avatar_path').in('id', actorIds),
     supabase.from('pets').select('id, name').in('id', petIds),
     memoryIds.length > 0
@@ -54,18 +62,23 @@ export async function listNotifications(profileId: string): Promise<AppNotificat
     commentIds.length > 0
       ? supabase.from('memory_comments').select('id, body').in('id', commentIds)
       : Promise.resolve({ data: [], error: null }),
+    appointmentIds.length > 0
+      ? supabase.from('appointments').select('id, title, type, starts_at').in('id', appointmentIds)
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
-  const failed = [profiles, pets, memories, comments].find((result) => result.error);
+  const failed = [profiles, pets, memories, comments, appointments].find((result) => result.error);
   if (failed?.error) throw new Error(failed.error.message);
 
   const profileById = new Map((profiles.data ?? []).map((row) => [row.id, row]));
   const petById = new Map((pets.data ?? []).map((row) => [row.id, row]));
   const memoryById = new Map((memories.data ?? []).map((row) => [row.id, row]));
   const commentById = new Map((comments.data ?? []).map((row) => [row.id, row]));
+  const appointmentById = new Map((appointments.data ?? []).map((row) => [row.id, row]));
 
   return rows.map((row) => {
-    const actor = profileById.get(row.actor_id);
+    const actor = row.actor_id ? profileById.get(row.actor_id) : undefined;
+    const appointment = row.appointment_id ? appointmentById.get(row.appointment_id) : undefined;
     const memory = row.memory_id ? memoryById.get(row.memory_id) : undefined;
 
     return {
@@ -74,7 +87,7 @@ export async function listNotifications(profileId: string): Promise<AppNotificat
       createdAt: row.created_at,
       unread: row.read_at === null,
       actor: {
-        id: row.actor_id,
+        id: row.actor_id ?? '',
         name: actor?.name ?? 'Cuenta de Lovi',
         handle: `@${actor?.handle ?? 'lovi'}`,
         avatarUrl: mediaUrl(actor?.avatar_path ?? null),
@@ -82,8 +95,26 @@ export async function listNotifications(profileId: string): Promise<AppNotificat
       pet: { id: row.pet_id, name: petById.get(row.pet_id)?.name ?? 'tu mascota' },
       memory: memory ? { id: memory.id, title: memory.title } : null,
       commentBody: row.comment_id ? (commentById.get(row.comment_id)?.body ?? null) : null,
+      reminder: appointment
+        ? {
+            title: appointment.title,
+            isVaccination: appointment.type === 'vaccination',
+            // The time the reminder announced, which is the turno's current time.
+            startsAt: row.remind_for ?? appointment.starts_at,
+          }
+        : null,
     };
   });
+}
+
+/**
+ * Adds to the bell the reminders of turnos that are close (vaccinations 3 days before, the rest
+ * 1 day before). Idempotent: the database skips the ones already there, and does nothing when
+ * the account turned reminders off. Failing is harmless, so errors are only logged.
+ */
+export async function syncMyReminders(): Promise<void> {
+  const { error } = await supabase.rpc('sync_my_reminders');
+  if (error) console.warn('[lovi] No se pudieron sincronizar los recordatorios:', error.message);
 }
 
 /** Rows only, no payload: the badge needs the number, nothing else. */

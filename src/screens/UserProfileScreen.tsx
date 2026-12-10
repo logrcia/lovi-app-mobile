@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Sticker } from '../components/Sticker';
@@ -16,6 +16,7 @@ import {
   TEXT,
 } from '../theme';
 import type { AccountRole } from '../lib/repositories/accountRole';
+import type { ReminderSettings } from '../lib/reminders/settings';
 import type { Pet, UserProfile } from '../types';
 
 interface UserProfileScreenProps {
@@ -38,6 +39,9 @@ interface UserProfileScreenProps {
   onOpenBusinessPanel?: () => void;
   /** Moderation and business review. Passed only for superadmins. */
   onOpenSuperadmin?: () => void;
+  /** Own profile only: reminders of turnos and vaccinations, and their mails. */
+  reminderSettings?: ReminderSettings;
+  onChangeReminderSettings?: (next: ReminderSettings) => void;
 }
 
 export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
@@ -54,6 +58,8 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
   onOpenBusinesses,
   onOpenBusinessPanel,
   onOpenSuperadmin,
+  reminderSettings,
+  onChangeReminderSettings,
 }) => {
   const [isFollowingOpen, setIsFollowingOpen] = React.useState(false);
 
@@ -327,6 +333,62 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
           </Pressable>
         ) : null}
 
+        {/* Reminders — own profile only */}
+        {isMe && reminderSettings && onChangeReminderSettings ? (
+          <View style={styles.settingsCard}>
+            <View style={styles.settingsRow}>
+              <View style={[styles.followingIcon, styles.reminderIcon]}>
+                <Ionicons name="alarm-outline" size={16} color={COLORS.fucsia} />
+              </View>
+              <View style={styles.followingCopy}>
+                <Text style={styles.followingTitle}>Recordatorios de turnos y vacunas</Text>
+                <Text style={styles.followingSubtitle}>
+                  {Platform.OS === 'web'
+                    ? 'Aparecen en la campana. Las notificaciones del celular llegan solo desde la app.'
+                    : 'En la campana y como notificación: 1 día antes de cada turno y 3 días antes de cada vacuna.'}
+                </Text>
+              </View>
+              <Switch
+                value={reminderSettings.enabled}
+                onValueChange={(enabled) =>
+                  onChangeReminderSettings({ ...reminderSettings, enabled })
+                }
+                trackColor={{ true: COLORS.fucsia, false: alpha(COLORS.ink, 0.2) }}
+                thumbColor={COLORS.parchment}
+                accessibilityLabel="Recordatorios de turnos y vacunas"
+              />
+            </View>
+
+            <View style={[styles.settingsRow, styles.settingsRowDivided]}>
+              <View style={[styles.followingIcon, styles.reminderIcon]}>
+                <Ionicons name="mail-outline" size={16} color={COLORS.fucsia} />
+              </View>
+              <View style={styles.followingCopy}>
+                <Text
+                  style={[styles.followingTitle, !reminderSettings.enabled && styles.settingsDisabled]}
+                >
+                  Recibirlos también por mail
+                </Text>
+                <Text style={styles.followingSubtitle}>
+                  {reminderSettings.enabled
+                    ? 'Un mail al mail de tu cuenta, con el mismo aviso.'
+                    : 'Activá los recordatorios para poder recibirlos por mail.'}
+                </Text>
+              </View>
+              <Switch
+                value={reminderSettings.enabled && reminderSettings.emailsEnabled}
+                disabled={!reminderSettings.enabled}
+                onValueChange={(emailsEnabled) =>
+                  onChangeReminderSettings({ ...reminderSettings, emailsEnabled })
+                }
+                trackColor={{ true: COLORS.fucsia, false: alpha(COLORS.ink, 0.2) }}
+                thumbColor={COLORS.parchment}
+                accessibilityLabel="Recibir recordatorios por mail"
+              />
+            </View>
+          </View>
+        ) : null}
+
         {isMe ? (
           <View style={styles.accountSection}>
 
@@ -469,6 +531,27 @@ const styles = StyleSheet.create({
     padding: 14,
     ...CARD_SURFACE,
     borderRadius: RADIUS.lg,
+  },
+  settingsCard: {
+    ...CARD_SURFACE,
+    borderRadius: RADIUS.lg,
+    paddingHorizontal: 14,
+  },
+  settingsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+  },
+  settingsRowDivided: {
+    borderTopWidth: 1,
+    borderTopColor: alpha(COLORS.ink, 0.08),
+  },
+  settingsDisabled: {
+    color: alpha(COLORS.ink, 0.4),
+  },
+  reminderIcon: {
+    backgroundColor: alpha(COLORS.fucsia, 0.12),
   },
   followingCardPressed: {
     opacity: 0.85,
