@@ -26,8 +26,8 @@ const TYPE_OPTIONS: ReadonlyArray<{ value: AppointmentType; label: string; icon:
   { value: 'vacunación', label: 'Vacunación', icon: 'medical' },
 ];
 
-/** Vaccinations only carry a day; they are stored at noon, like the vaccines copied over. */
-const VACCINATION_TIME = '12:00';
+/** An applied dose without a time is stored at noon, like the vaccines copied over. */
+const DEFAULT_DOSE_TIME = '12:00';
 
 interface AppointmentFormModalProps {
   isOpen: boolean;
@@ -45,7 +45,16 @@ interface AppointmentFormModalProps {
   onDelete: (appointmentId: string) => Promise<void>;
 }
 
-type FieldKey = 'pet' | 'title' | 'date' | 'time' | 'applied' | 'next' | 'doses';
+type FieldKey =
+  | 'pet'
+  | 'title'
+  | 'date'
+  | 'time'
+  | 'applied'
+  | 'appliedTime'
+  | 'next'
+  | 'nextTime'
+  | 'doses';
 
 /**
  * Alta y edición de un turno. Consulta and peluquería have a date and a time. Vacunación has
@@ -70,6 +79,8 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   const [time, setTime] = React.useState('');
   const [appliedOn, setAppliedOn] = React.useState('');
   const [nextDueOn, setNextDueOn] = React.useState('');
+  const [appliedTime, setAppliedTime] = React.useState('');
+  const [nextTime, setNextTime] = React.useState('');
   const [location, setLocation] = React.useState('');
   const [notes, setNotes] = React.useState('');
   const [saving, setSaving] = React.useState(false);
@@ -93,8 +104,11 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
     // The edited dose, or the day selected in the calendar, seeds the dose it can be: today or
     // before is the applied one, later is the next one. Without either, both start empty.
     const seed = appointment?.date ?? initialDate;
-    setAppliedOn(seed && seed <= today ? seed : '');
-    setNextDueOn(seed && seed > today ? seed : '');
+    const seedIsApplied = !!seed && seed <= today;
+    setAppliedOn(seedIsApplied ? seed : '');
+    setNextDueOn(seed && !seedIsApplied ? seed : '');
+    setAppliedTime(appointment && seedIsApplied ? appointment.time : '');
+    setNextTime(appointment && seed && !seedIsApplied ? appointment.time : '');
     setLocation(appointment?.location ?? '');
     setNotes(appointment?.notes ?? '');
     setSaving(false);
@@ -168,8 +182,20 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
       );
       return null;
     }
+    if (appliedOn && appliedTime && appliedOn === today && !isPast(appliedOn, appliedTime)) {
+      fail('appliedTime', 'Esa hora todavía no pasó. Si la dosis es más tarde, cargala como próxima dosis.');
+      return null;
+    }
     if (nextDueOn && nextDueOn < today) {
       fail('next', 'La próxima dosis tiene que ser de hoy en adelante.');
+      return null;
+    }
+    if (nextDueOn && !nextTime) {
+      fail('nextTime', 'Elegí la hora de la próxima dosis.');
+      return null;
+    }
+    if (nextDueOn && nextTime && isPast(nextDueOn, nextTime)) {
+      fail('nextTime', 'Ese horario de hoy ya pasó. Elegí uno más tarde.');
       return null;
     }
     if (appliedOn && nextDueOn && nextDueOn <= appliedOn) {
@@ -177,20 +203,16 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
       return null;
     }
 
-    // An existing dose that keeps its day keeps its stored time.
-    const timeFor = (day: string) =>
-      appointment && appointment.date === day ? appointment.time : VACCINATION_TIME;
-
     const writes: { draft: AppointmentDraft; id: string | null }[] = [];
     if (appliedOn) {
       writes.push({
-        draft: { ...base, date: appliedOn, time: timeFor(appliedOn) },
+        draft: { ...base, date: appliedOn, time: appliedTime || DEFAULT_DOSE_TIME },
         id: editedSlot === 'applied' && appointment ? appointment.id : null,
       });
     }
     if (nextDueOn) {
       writes.push({
-        draft: { ...base, date: nextDueOn, time: timeFor(nextDueOn) },
+        draft: { ...base, date: nextDueOn, time: nextTime },
         id: editedSlot === 'next' && appointment ? appointment.id : null,
       });
     }
@@ -315,24 +337,48 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
               label="Dosis aplicada"
               mode="date"
               value={appliedOn}
-              onChange={setAppliedOn}
+              onChange={(value) => {
+                setAppliedOn(value);
+                if (!value) setAppliedTime('');
+              }}
               maximumDate={todayIso()}
               clearable={editedSlot !== 'applied'}
               hasError={error?.field === 'applied' || error?.field === 'doses'}
             />
             <DateTimeField
+              label="Hora"
+              mode="time"
+              value={appliedTime}
+              onChange={setAppliedTime}
+              placeholder="Opcional"
+              hasError={error?.field === 'appliedTime'}
+            />
+          </View>
+          <View style={formStyles.row}>
+            <DateTimeField
               label="Próxima dosis"
               mode="date"
               value={nextDueOn}
-              onChange={setNextDueOn}
+              onChange={(value) => {
+                setNextDueOn(value);
+                if (!value) setNextTime('');
+              }}
               minimumDate={todayIso()}
               clearable={editedSlot !== 'next'}
               hasError={error?.field === 'next' || error?.field === 'doses'}
             />
+            <DateTimeField
+              label="Hora"
+              mode="time"
+              required={!!nextDueOn}
+              value={nextTime}
+              onChange={setNextTime}
+              hasError={error?.field === 'nextTime'}
+            />
           </View>
           <Text style={formStyles.hint}>
-            Las dos son opcionales, pero tiene que haber al menos una. Cada fecha queda en el
-            calendario y en la libreta sanitaria.
+            Cargá la dosis aplicada, la próxima o las dos. La hora de la próxima es obligatoria; la
+            de la aplicada, si no la sabés, queda a las 12:00.
           </Text>
         </>
       ) : (
