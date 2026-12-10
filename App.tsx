@@ -32,6 +32,7 @@ import { createPet, updatePet } from './src/lib/repositories/pets';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { BusinessPanelScreen } from './src/screens/BusinessPanelScreen';
 import { BusinessesScreen } from './src/screens/BusinessesScreen';
+import { SuperadminScreen } from './src/screens/SuperadminScreen';
 import { NoPetsScreen } from './src/screens/NoPetsScreen';
 import { CalendarScreen } from './src/screens/CalendarScreen';
 import { CreateMemoryScreen } from './src/screens/CreateMemoryScreen';
@@ -97,7 +98,7 @@ const EXPLORE_REFRESH_MS = 30_000;
 
 /** Screens opened from your own profile; the dock keeps "Mi perfil" lit on them. */
 const isProfileSubScreen = (screen: ScreenType) =>
-  screen === 'businesses' || screen === 'businessPanel';
+  screen === 'businesses' || screen === 'businessPanel' || screen === 'superadmin';
 
 function AppShell({ profileId }: { profileId: string }) {
   const insets = useSafeAreaInsets();
@@ -724,12 +725,21 @@ function AppShell({ profileId }: { profileId: string }) {
         return (
           <BusinessesScreen
             profileId={profileId}
-            isAdmin={accountRole === 'superadmin'}
             onBack={() => {
               if (businessesReturn === 'businessPanel') {
                 setScreen('businessPanel');
                 return;
               }
+              setViewedUser(null);
+              setScreen('userProfile');
+            }}
+          />
+        );
+
+      case 'superadmin':
+        return (
+          <SuperadminScreen
+            onBack={() => {
               setViewedUser(null);
               setScreen('userProfile');
             }}
@@ -785,6 +795,9 @@ function AppShell({ profileId }: { profileId: string }) {
               setScreen('businesses');
             }}
             onOpenBusinessPanel={() => setScreen('businessPanel')}
+            onOpenSuperadmin={
+              accountRole === 'superadmin' ? () => setScreen('superadmin') : undefined
+            }
           />
         );
 
