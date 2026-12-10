@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 
-import { Sticker } from '../components/Sticker';
+import { LoviLogo } from '../components/LoviLogo';
 import { signInWithPassword, signUpWithPassword } from '../lib/auth/actions';
 import {
   alpha,
@@ -149,10 +149,7 @@ export const AuthScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.hero}>
-          <Sticker variant="butter" rotation="none">
-            tu diario social
-          </Sticker>
-          <Text style={styles.brand}>Lovi</Text>
+          <LoviLogo height={72} />
           <Text style={styles.lead}>
             Guardá cada siesta, salto y rayito de sol de tus mascotas.
           </Text>
@@ -254,12 +251,6 @@ const styles = StyleSheet.create({
   hero: {
     alignItems: 'center',
     gap: 10,
-  },
-  brand: {
-    ...TEXT.display,
-    fontSize: 44,
-    lineHeight: 50,
-    letterSpacing: -1,
   },
   lead: {
     ...TEXT.body,
