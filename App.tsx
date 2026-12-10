@@ -61,6 +61,7 @@ import {
   saveReminderSettings,
   type ReminderSettings,
 } from './src/lib/reminders/settings';
+import { MemoryDetailScreen } from './src/screens/MemoryDetailScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { PetProfileScreen } from './src/screens/PetProfileScreen';
 import { UserProfileScreen } from './src/screens/UserProfileScreen';
@@ -112,6 +113,10 @@ function AppShell({ profileId }: { profileId: string }) {
   const [memoryToDelete, setMemoryToDelete] = useState<LoviMemory | null>(null);
   const [isDeletingMemory, setIsDeletingMemory] = useState(false);
   const [commentsMemory, setCommentsMemory] = useState<LoviMemory | null>(null);
+  /** The memory open on its own screen, reached from the calendar. */
+  const [openMemoryId, setOpenMemoryId] = useState<string | null>(null);
+  /** The day the calendar returns to after a memory; cleared once you leave the calendar. */
+  const [calendarDate, setCalendarDate] = useState<string | null>(null);
 
   // ——— Remote data ——————————————————————————————————————————————
   const remote = useLoviData(profileId);
@@ -306,6 +311,8 @@ function AppShell({ profileId }: { profileId: string }) {
     if (screen === 'createMemory') return null;
     // The inbox is opened from the feed's bell, so the feed stays lit.
     if (screen === 'notifications') return 'home';
+    // A memory is opened from the calendar.
+    if (screen === 'memoryDetail') return 'calendar';
     // The panel is opened from your own profile.
     if (isProfileSubScreen(screen)) return 'userProfile';
     if (screen === 'petProfile') return petProfileReturn;
@@ -314,6 +321,7 @@ function AppShell({ profileId }: { profileId: string }) {
       if (userProfileReturn === 'petProfile') return petProfileReturn;
       if (userProfileReturn === 'createMemory') return null;
       if (userProfileReturn === 'notifications') return 'home';
+      if (userProfileReturn === 'memoryDetail') return 'calendar';
       if (isProfileSubScreen(userProfileReturn)) return 'userProfile';
       return userProfileReturn;
     }
@@ -328,6 +336,8 @@ function AppShell({ profileId }: { profileId: string }) {
       // dock highlight and the back arrow both return there instead of guessing "Mi perfil".
       if (screen === 'notifications') {
         setPetProfileReturn('home');
+      } else if (screen === 'memoryDetail') {
+        setPetProfileReturn('calendar');
       } else if (isProfileSubScreen(screen)) {
         setPetProfileReturn('userProfile');
       } else if (screen !== 'petProfile' && screen !== 'createMemory') {
@@ -394,6 +404,17 @@ function AppShell({ profileId }: { profileId: string }) {
     },
     [memories]
   );
+
+  const openMemoryFromCalendar = useCallback((memoryId: string, date: string) => {
+    setOpenMemoryId(memoryId);
+    setCalendarDate(date);
+    setScreen('memoryDetail');
+  }, []);
+
+  // The remembered day only applies on the way back from a memory; the dock opens on today.
+  useEffect(() => {
+    if (screen !== 'calendar' && screen !== 'memoryDetail') setCalendarDate(null);
+  }, [screen]);
 
   const openCreateMemory = useCallback(() => {
     setScreen('createMemory');
@@ -642,6 +663,8 @@ function AppShell({ profileId }: { profileId: string }) {
       setMemories((previous) => previous.filter((candidate) => candidate.id !== memory.id));
       setCommentsMemory((current) => (current?.id === memory.id ? null : current));
       setMemoryToDelete(null);
+      // Deleted from its own screen: back to the calendar day it was opened from.
+      setScreen((current) => (current === 'memoryDetail' ? 'calendar' : current));
     } catch (unknownError) {
       setMemoryToDelete(null);
       showMessage(
@@ -831,8 +854,27 @@ function AppShell({ profileId }: { profileId: string }) {
             appointments={appointments}
             onSaveAppointment={handleSaveAppointment}
             onDeleteAppointment={handleDeleteAppointment}
+            onOpenMemory={openMemoryFromCalendar}
+            initialDate={calendarDate ?? undefined}
           />
         );
+
+      case 'memoryDetail': {
+        const openMemory = memories.find((memory) => memory.id === openMemoryId) ?? null;
+        return (
+          <MemoryDetailScreen
+            memory={openMemory}
+            pet={openMemory ? pets.find((pet) => pet.id === openMemory.petId) ?? null : null}
+            currentUserId={profileId}
+            onBack={() => setScreen('calendar')}
+            onSelectPet={openPetProfile}
+            onFollowToggle={handleFollowToggle}
+            onDelete={handleRequestDelete}
+            onLikeToggle={handleToggleLike}
+            onCommentCreated={handleCommentCreated}
+          />
+        );
+      }
 
       case 'userProfile':
         return (

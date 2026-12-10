@@ -298,6 +298,7 @@ export async function fetchLoviData(profileId: string): Promise<LoviData> {
         date: localDateString(happened),
         time: localTimeString(happened),
         description: memory.description ?? undefined,
+        memoryId: memory.id,
       };
     }),
   ];
