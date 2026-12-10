@@ -43,7 +43,6 @@ import {
 
 interface BusinessPanelScreenProps {
   profileId: string;
-  isSuperadmin: boolean;
   onBack: () => void;
   /** Business data (address, logo, status) lives in the businesses screen. */
   onOpenBusinesses: () => void;
@@ -62,7 +61,6 @@ interface PanelData {
  */
 export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
   profileId,
-  isSuperadmin,
   onBack,
   onOpenBusinesses,
 }) => {
@@ -78,10 +76,11 @@ export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
         fetchBusinessDailyStats(),
         fetchAdSettings(),
       ]);
-      // Your approved or paused businesses; a superadmin also sees everyone's.
+      // Your approved or paused businesses.
       const businesses = allBusinesses.filter(
         (business) =>
-          business.status !== 'pending' && (isSuperadmin || business.ownerId === profileId)
+          (business.status === 'approved' || business.status === 'paused') &&
+          business.ownerId === profileId
       );
       setData({
         businesses,
@@ -95,7 +94,7 @@ export const BusinessPanelScreen: React.FC<BusinessPanelScreenProps> = ({
     } catch (unknownError) {
       setError(unknownError instanceof Error ? unknownError.message : 'Error desconocido');
     }
-  }, [isSuperadmin, profileId]);
+  }, [profileId]);
 
   useEffect(() => {
     void load();

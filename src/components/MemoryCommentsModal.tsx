@@ -20,10 +20,13 @@ import { formatMemoryStamp } from '../lib/repositories/loviData';
 import { alpha, COLORS, FONTS, INK_WASH, RADIUS, SHADOWS, TEXT } from '../theme';
 import type { LoviMemory } from '../types';
 import { AppModal } from './AppModal';
+import { ReportModal } from './ReportModal';
 
 interface MemoryCommentsModalProps {
   visible: boolean;
   memory: LoviMemory | null;
+  /** Your own comments get no «Denunciar». */
+  currentUserId: string;
   onClose: () => void;
   /** Called after a comment is created so the feed can bump the card count locally. */
   onCommentCreated?: (memoryId: string) => void;
@@ -41,9 +44,11 @@ type CommentsStatus = 'idle' | 'loading' | 'ready' | 'error';
 export const MemoryCommentsModal: React.FC<MemoryCommentsModalProps> = ({
   visible,
   memory,
+  currentUserId,
   onClose,
   onCommentCreated,
 }) => {
+  const [reportingId, setReportingId] = React.useState<string | null>(null);
   const memoryId = memory?.id ?? null;
 
   const [comments, setComments] = React.useState<MemoryCommentView[]>([]);
@@ -114,7 +119,7 @@ export const MemoryCommentsModal: React.FC<MemoryCommentsModalProps> = ({
       id: `pending-${Date.now()}`,
       body,
       createdAt: formatMemoryStamp(new Date().toISOString()),
-      author: { id: '', name: 'Vos', avatarUrl: null },
+      author: { id: currentUserId, name: 'Vos', avatarUrl: null },
     };
     setComments((previous) => [optimistic, ...previous]);
     setDraft('');
@@ -245,6 +250,16 @@ export const MemoryCommentsModal: React.FC<MemoryCommentsModalProps> = ({
                     {comment.author.name}
                   </Text>
                   <Text style={styles.timestamp}>{comment.createdAt}</Text>
+                  {comment.author.id !== currentUserId && !comment.id.startsWith('pending-') ? (
+                    <Pressable
+                      onPress={() => setReportingId(comment.id)}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Denunciar comentario de ${comment.author.name}`}
+                    >
+                      <Ionicons name="flag-outline" size={12} color={INK_WASH.faint} />
+                    </Pressable>
+                  ) : null}
                 </View>
                 <Text style={styles.body}>{comment.body}</Text>
               </View>
@@ -252,6 +267,11 @@ export const MemoryCommentsModal: React.FC<MemoryCommentsModalProps> = ({
           ))}
         </ScrollView>
       ) : null}
+
+      <ReportModal
+        target={reportingId ? { type: 'comment', id: reportingId } : null}
+        onClose={() => setReportingId(null)}
+      />
     </AppModal>
   );
 };

@@ -43,22 +43,21 @@ import {
 
 interface BusinessesScreenProps {
   profileId: string;
-  /** Ad admins also review everyone else's businesses here. */
-  isAdmin: boolean;
   onBack: () => void;
 }
 
-const STATUS_STYLE: Record<BusinessStatus, { background: string; color: string }> = {
+export const BUSINESS_STATUS_STYLE: Record<BusinessStatus, { background: string; color: string }> = {
   pending: { background: alpha(COLORS.orange, 0.25), color: COLORS.ink },
   approved: { background: alpha(COLORS.navy, 0.12), color: COLORS.navy },
   paused: { background: INK_WASH.wash, color: INK_WASH.medium },
+  rejected: { background: alpha(COLORS.fucsia, 0.12), color: COLORS.fucsia },
 };
 
 /**
- * ABM de comercios: alta, edición, pausa y baja de los tuyos, y para los admins la revisión de
- * los de todos. Approved businesses appear as "Patrocinado" in the feed of people nearby.
+ * Tus comercios: pedido de alta, edición, pausa y baja. Approved businesses appear as
+ * "Patrocinado" in the feed of people nearby. Superadmins review everyone's in their panel.
  */
-export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, isAdmin, onBack }) => {
+export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, onBack }) => {
   const [items, setItems] = useState<Business[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -88,11 +87,6 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
   };
 
   const mine = (items ?? []).filter((business) => business.ownerId === profileId);
-  // Without admin rights, other owners' rows are only the public approved ones: not ours to show.
-  const others = isAdmin ? (items ?? []).filter((business) => business.ownerId !== profileId) : [];
-  const othersSorted = [...others].sort(
-    (a, b) => Number(b.status === 'pending') - Number(a.status === 'pending')
-  );
 
   const save = async (draft: BusinessDraft, logo: LogoSource | null) => {
     if (editing) {
@@ -136,17 +130,14 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
     }
   };
 
-  const renderCard = (business: Business, asAdmin: boolean) => {
-    const status = STATUS_STYLE[business.status];
+  const renderCard = (business: Business) => {
+    const status = BUSINESS_STATUS_STYLE[business.status];
     const busy = busyId === business.id;
-    const isOwner = business.ownerId === profileId;
 
-    // What the owner may do is what the database allows: pause an approved business, resume a
-    // paused one that was approved and not changed since. Admins may approve anything.
-    const canApprove = isAdmin && business.status !== 'approved';
-    const canPause = business.status === 'approved' && (isOwner || isAdmin);
-    const canResume =
-      !isAdmin && isOwner && business.status === 'paused' && business.wasApproved;
+    // What the owner may do is what the database allows: pause an approved business, and
+    // resume a paused one that was approved and not changed since.
+    const canPause = business.status === 'approved';
+    const canResume = business.status === 'paused' && business.wasApproved;
 
     return (
       <View key={business.id} style={styles.card}>
@@ -173,27 +164,26 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
           </View>
         </View>
 
-        {business.status === 'pending' && !asAdmin ? (
+        {business.status === 'pending' ? (
           <Text style={styles.note}>
             Pendiente: un administrador lo tiene que aprobar para que aparezca en el feed.
           </Text>
         ) : null}
-        {business.status === 'paused' && isOwner && !business.wasApproved && !isAdmin ? (
-          <Text style={styles.note}>Lo pausó un administrador.</Text>
+        {business.status === 'paused' && !business.wasApproved ? (
+          <Text style={styles.note}>
+            Lo pausó un administrador{business.reviewNote ? `: ${business.reviewNote}` : '.'}
+          </Text>
+        ) : null}
+        {business.status === 'rejected' ? (
+          <Text style={styles.note}>
+            Rechazado{business.reviewNote ? `: ${business.reviewNote}` : '.'} Si lo editás, vuelve a
+            revisión.
+          </Text>
         ) : null}
 
         <View style={styles.actions}>
           {busy ? <ActivityIndicator size="small" color={COLORS.ink} /> : null}
 
-          {canApprove ? (
-            <ActionButton
-              icon="checkmark"
-              label="Aprobar"
-              strong
-              disabled={busy}
-              onPress={() => void changeStatus(business, 'approved')}
-            />
-          ) : null}
           {canResume ? (
             <ActionButton
               icon="play"
@@ -211,17 +201,15 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
               onPress={() => void changeStatus(business, 'paused')}
             />
           ) : null}
-          {isOwner || isAdmin ? (
-            <ActionButton
-              icon="create-outline"
-              label="Editar"
-              disabled={busy}
-              onPress={() => {
-                setEditing(business);
-                setFormOpen(true);
-              }}
-            />
-          ) : null}
+          <ActionButton
+            icon="create-outline"
+            label="Editar"
+            disabled={busy}
+            onPress={() => {
+              setEditing(business);
+              setFormOpen(true);
+            }}
+          />
           <ActionButton
             icon="map-outline"
             label="Mapa"
@@ -231,15 +219,13 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
               );
             }}
           />
-          {isOwner || isAdmin ? (
-            <ActionButton
-              icon="trash-outline"
-              label="Eliminar"
-              danger
-              disabled={busy}
-              onPress={() => setToDelete(business)}
-            />
-          ) : null}
+          <ActionButton
+            icon="trash-outline"
+            label="Eliminar"
+            danger
+            disabled={busy}
+            onPress={() => setToDelete(business)}
+          />
         </View>
       </View>
     );
@@ -311,21 +297,8 @@ export const BusinessesScreen: React.FC<BusinessesScreenProps> = ({ profileId, i
                   <Text style={styles.cardMeta}>Todavía no sumaste ningún comercio.</Text>
                 </View>
               ) : (
-                mine.map((business) => renderCard(business, false))
+                mine.map(renderCard)
               )}
-
-              {isAdmin ? (
-                <>
-                  <Text style={styles.sectionLabel}>Para revisar (admin)</Text>
-                  {othersSorted.length === 0 ? (
-                    <View style={styles.card}>
-                      <Text style={styles.cardMeta}>No hay comercios de otras personas.</Text>
-                    </View>
-                  ) : (
-                    othersSorted.map((business) => renderCard(business, true))
-                  )}
-                </>
-              ) : null}
             </>
           ) : null}
         </ScrollView>

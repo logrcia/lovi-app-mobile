@@ -34,8 +34,10 @@ interface UserProfileScreenProps {
   accountRole?: AccountRole;
   /** Registration and review of businesses. Own profile only. */
   onOpenBusinesses?: () => void;
-  /** Campaigns and stats, for business and superadmin accounts. Own profile only. */
+  /** Stats of your businesses, for business accounts. Own profile only. */
   onOpenBusinessPanel?: () => void;
+  /** Moderation and business review. Passed only for superadmins. */
+  onOpenSuperadmin?: () => void;
 }
 
 export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
@@ -51,6 +53,7 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
   accountRole = 'user',
   onOpenBusinesses,
   onOpenBusinessPanel,
+  onOpenSuperadmin,
 }) => {
   const [isFollowingOpen, setIsFollowingOpen] = React.useState(false);
 
@@ -245,8 +248,33 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
           </Pressable>
         ) : null}
 
-        {/* Business panel — accounts with an approved business, and superadmins */}
-        {isMe && onOpenBusinessPanel && accountRole !== 'user' ? (
+        {/* Superadmin — moderation and business review */}
+        {isMe && onOpenSuperadmin ? (
+          <Pressable
+            onPress={onOpenSuperadmin}
+            style={({ pressed }) => [
+              styles.followingCard,
+              pressed && styles.followingCardPressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir el panel de superadmin"
+          >
+            <View style={[styles.followingIcon, styles.superadminIcon]}>
+              <Ionicons name="shield-checkmark-outline" size={16} color={COLORS.butter} />
+            </View>
+
+            <View style={styles.followingCopy}>
+              <Text style={styles.followingTitle}>Superadmin</Text>
+              <Text style={styles.followingSubtitle}>Comercios y denuncias</Text>
+            </View>
+
+            <Ionicons name="chevron-forward" size={16} color={alpha(COLORS.ink, 0.6)} />
+          </Pressable>
+        ) : null}
+
+        {/* Business panel — accounts with an approved business. Superadmins see every
+            business's stats inside Superadmin → Comercios instead. */}
+        {isMe && onOpenBusinessPanel && accountRole === 'business' ? (
           <Pressable
             onPress={onOpenBusinessPanel}
             style={({ pressed }) => [
@@ -286,18 +314,12 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
 
             <View style={styles.followingCopy}>
               <Text style={styles.followingTitle}>
-                {accountRole === 'superadmin'
-                  ? 'Comercios'
-                  : accountRole === 'business'
-                    ? 'Datos de mi comercio'
-                    : '¿Tenés un comercio?'}
+                {accountRole === 'business' ? 'Datos de mi comercio' : '¿Tenés un comercio?'}
               </Text>
               <Text style={styles.followingSubtitle}>
-                {accountRole === 'superadmin'
-                  ? 'Revisá y aprobá los pedidos de alta'
-                  : accountRole === 'business'
-                    ? 'Dirección, contacto, logo y estado'
-                    : 'Pedí el alta para publicitar en Lovi'}
+                {accountRole === 'business'
+                  ? 'Dirección, contacto, logo y estado'
+                  : 'Pedí el alta para publicitar en Lovi'}
               </Text>
             </View>
 
@@ -461,6 +483,9 @@ const styles = StyleSheet.create({
   },
   butterIcon: {
     backgroundColor: alpha(COLORS.butter, 0.6),
+  },
+  superadminIcon: {
+    backgroundColor: COLORS.ink,
   },
   businessIcon: {
     backgroundColor: COLORS.fucsia,

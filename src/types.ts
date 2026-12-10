@@ -106,6 +106,7 @@ export type ScreenType =
   | 'createMemory'
   | 'notifications'
   | 'businesses'
-  | 'businessPanel';
+  | 'businessPanel'
+  | 'superadmin';
 
 export type ScreenState = 'normal' | 'empty' | 'loading' | 'error';

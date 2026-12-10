@@ -6,6 +6,7 @@ import { alpha, COLORS, INK_WASH, RADIUS, SHADOWS, TEXT } from '../theme';
 import type { LoviMemory, Pet } from '../types';
 import { AspectImage } from './AspectImage';
 import { AudioMemory, VideoMemory } from './MemoryPlayers';
+import { ReportModal } from './ReportModal';
 import { Sticker } from './Sticker';
 
 interface LoviCardProps {
@@ -31,6 +32,7 @@ export const LoviCard: React.FC<LoviCardProps> = ({
   // The like lives in the memory row, hydrated once for the feed, so Home and the pet profile
   // agree without a refetch. The card only renders it and asks for the change.
   const liked = memory.isLiked;
+  const [reporting, setReporting] = React.useState(false);
   // Players stream from a URL; a bundled mock asset (a number) has nothing to play.
   const mediaUri =
     memory.mediaUrl && typeof memory.mediaUrl === 'object' && 'uri' in memory.mediaUrl
@@ -203,6 +205,18 @@ export const LoviCard: React.FC<LoviCardProps> = ({
             ) : null}
           </Pressable>
 
+          {!memory.isOwn ? (
+            <Pressable
+              onPress={() => setReporting(true)}
+              style={({ pressed }) => [styles.reportButton, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Denunciar recuerdo"
+              hitSlop={6}
+            >
+              <Ionicons name="flag-outline" size={14} color={INK_WASH.medium} />
+            </Pressable>
+          ) : null}
+
           {memory.isOwn && onDelete ? (
             <Pressable
               onPress={() => onDelete(memory)}
@@ -215,6 +229,11 @@ export const LoviCard: React.FC<LoviCardProps> = ({
           ) : null}
         </View>
       </View>
+
+      <ReportModal
+        target={reporting ? { type: 'memory', id: memory.id } : null}
+        onClose={() => setReporting(false)}
+      />
     </View>
   );
 };
@@ -476,6 +495,14 @@ const styles = StyleSheet.create({
   commentCount: {
     color: INK_WASH.strong,
     fontWeight: '600',
+  },
+  reportButton: {
+    marginLeft: 'auto',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   deleteButton: {
     marginLeft: 8,

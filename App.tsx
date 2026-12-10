@@ -32,6 +32,7 @@ import { createPet, updatePet } from './src/lib/repositories/pets';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { BusinessPanelScreen } from './src/screens/BusinessPanelScreen';
 import { BusinessesScreen } from './src/screens/BusinessesScreen';
+import { SuperadminScreen } from './src/screens/SuperadminScreen';
 import { NoPetsScreen } from './src/screens/NoPetsScreen';
 import { CalendarScreen } from './src/screens/CalendarScreen';
 import { CreateMemoryScreen } from './src/screens/CreateMemoryScreen';
@@ -97,7 +98,7 @@ const EXPLORE_REFRESH_MS = 30_000;
 
 /** Screens opened from your own profile; the dock keeps "Mi perfil" lit on them. */
 const isProfileSubScreen = (screen: ScreenType) =>
-  screen === 'businesses' || screen === 'businessPanel';
+  screen === 'businesses' || screen === 'businessPanel' || screen === 'superadmin';
 
 function AppShell({ profileId }: { profileId: string }) {
   const insets = useSafeAreaInsets();
@@ -724,7 +725,6 @@ function AppShell({ profileId }: { profileId: string }) {
         return (
           <BusinessesScreen
             profileId={profileId}
-            isAdmin={accountRole === 'superadmin'}
             onBack={() => {
               if (businessesReturn === 'businessPanel') {
                 setScreen('businessPanel');
@@ -736,11 +736,20 @@ function AppShell({ profileId }: { profileId: string }) {
           />
         );
 
+      case 'superadmin':
+        return (
+          <SuperadminScreen
+            onBack={() => {
+              setViewedUser(null);
+              setScreen('userProfile');
+            }}
+          />
+        );
+
       case 'businessPanel':
         return (
           <BusinessPanelScreen
             profileId={profileId}
-            isSuperadmin={accountRole === 'superadmin'}
             onBack={() => {
               setViewedUser(null);
               setScreen('userProfile');
@@ -785,6 +794,9 @@ function AppShell({ profileId }: { profileId: string }) {
               setScreen('businesses');
             }}
             onOpenBusinessPanel={() => setScreen('businessPanel')}
+            onOpenSuperadmin={
+              accountRole === 'superadmin' ? () => setScreen('superadmin') : undefined
+            }
           />
         );
 
@@ -846,6 +858,7 @@ function AppShell({ profileId }: { profileId: string }) {
       <MemoryCommentsModal
         visible={commentsMemory !== null}
         memory={commentsMemory}
+        currentUserId={profileId}
         onClose={() => setCommentsMemory(null)}
         onCommentCreated={handleCommentCreated}
       />

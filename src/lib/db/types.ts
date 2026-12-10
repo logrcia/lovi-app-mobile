@@ -163,6 +163,7 @@ export type Database = {
           name: string
           owner_id: string
           phone: string | null
+          review_note: string | null
           status: Database["public"]["Enums"]["business_status"]
           updated_at: string
           website: string | null
@@ -179,6 +180,7 @@ export type Database = {
           name: string
           owner_id?: string
           phone?: string | null
+          review_note?: string | null
           status?: Database["public"]["Enums"]["business_status"]
           updated_at?: string
           website?: string | null
@@ -195,6 +197,7 @@ export type Database = {
           name?: string
           owner_id?: string
           phone?: string | null
+          review_note?: string | null
           status?: Database["public"]["Enums"]["business_status"]
           updated_at?: string
           website?: string | null
@@ -612,6 +615,54 @@ export type Database = {
         }
         Relationships: []
       }
+      reports: {
+        Row: {
+          comment_id: string | null
+          content_excerpt: string | null
+          content_owner_id: string | null
+          created_at: string
+          details: string | null
+          id: string
+          memory_id: string | null
+          reason: Database["public"]["Enums"]["report_reason"]
+          reporter_id: string
+          resolved_at: string | null
+          resolved_by: string | null
+          status: Database["public"]["Enums"]["report_status"]
+          target_type: Database["public"]["Enums"]["report_target"]
+        }
+        Insert: {
+          comment_id?: string | null
+          content_excerpt?: string | null
+          content_owner_id?: string | null
+          created_at?: string
+          details?: string | null
+          id?: string
+          memory_id?: string | null
+          reason: Database["public"]["Enums"]["report_reason"]
+          reporter_id?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: Database["public"]["Enums"]["report_status"]
+          target_type: Database["public"]["Enums"]["report_target"]
+        }
+        Update: {
+          comment_id?: string | null
+          content_excerpt?: string | null
+          content_owner_id?: string | null
+          created_at?: string
+          details?: string | null
+          id?: string
+          memory_id?: string | null
+          reason?: Database["public"]["Enums"]["report_reason"]
+          reporter_id?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: Database["public"]["Enums"]["report_status"]
+          target_type?: Database["public"]["Enums"]["report_target"]
+        }
+        Relationships: []
+      }
       vaccines: {
         Row: {
           applied_at: string | null
@@ -684,6 +735,10 @@ export type Database = {
       }
       is_ad_admin: { Args: never; Returns: boolean }
       is_pet_owner: { Args: { target_pet_id: string }; Returns: boolean }
+      moderate_report: {
+        Args: { action: string; target_report_id: string }
+        Returns: undefined
+      }
       nearby_businesses: {
         Args: { user_lat: number; user_lng: number }
         Returns: {
@@ -706,8 +761,11 @@ export type Database = {
       account_role: "user" | "business" | "superadmin"
       appointment_type: "vet" | "grooming" | "vaccination"
       business_category: "vet" | "pet_shop" | "grooming" | "other"
-      business_status: "pending" | "approved" | "paused"
+      business_status: "pending" | "approved" | "paused" | "rejected"
       media_type: "image" | "video" | "audio" | "text"
+      report_reason: "spam" | "inappropriate" | "harassment" | "other"
+      report_status: "pending" | "hidden" | "deleted" | "kept"
+      report_target: "memory" | "comment"
       notification_type: "follow" | "like" | "comment"
       pet_species: "dog" | "cat" | "rabbit" | "bird" | "other"
     }
@@ -844,8 +902,11 @@ export const Constants = {
       account_role: ["user", "business", "superadmin"],
       appointment_type: ["vet", "grooming", "vaccination"],
       business_category: ["vet", "pet_shop", "grooming", "other"],
-      business_status: ["pending", "approved", "paused"],
+      business_status: ["pending", "approved", "paused", "rejected"],
       media_type: ["image", "video", "audio", "text"],
+      report_reason: ["spam", "inappropriate", "harassment", "other"],
+      report_status: ["pending", "hidden", "deleted", "kept"],
+      report_target: ["memory", "comment"],
       notification_type: ["follow", "like", "comment"],
       pet_species: ["dog", "cat", "rabbit", "bird", "other"],
     },
