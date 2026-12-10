@@ -25,13 +25,9 @@ import { fetchAccountRole, type AccountRole } from './src/lib/repositories/accou
 import { createAlbum, setMemoryAlbum, type NewAlbumDraft } from './src/lib/repositories/albums';
 import {
   createAppointment,
-  createVaccine,
   deleteAppointment,
-  deleteVaccine,
   updateAppointment,
-  updateVaccine,
   type AppointmentDraft,
-  type VaccineDraft,
 } from './src/lib/repositories/care';
 import { setPetFollowing } from './src/lib/repositories/follows';
 import { setMemoryLiked } from './src/lib/repositories/likes';
@@ -39,8 +35,6 @@ import {
   appointmentEvent,
   EMPTY_AVATAR,
   toAppointment,
-  toVaccine,
-  vaccineEvents,
 } from './src/lib/repositories/loviData';
 import { createMemory, deleteMemory, type NewMemoryDraft } from './src/lib/repositories/memories';
 import { createPet, updatePet } from './src/lib/repositories/pets';
@@ -66,7 +60,6 @@ import type {
   Pet,
   ScreenType,
   UserProfile,
-  Vaccine,
 } from './src/types';
 
 /**
@@ -89,7 +82,6 @@ function AppShell({ profileId }: { profileId: string }) {
   const [pets, setPets] = useState<Pet[]>([]);
   const [memories, setMemories] = useState<LoviMemory[]>([]);
   const [albums, setAlbums] = useState<Album[]>([]);
-  const [vaccines, setVaccines] = useState<Vaccine[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
 
@@ -153,7 +145,6 @@ function AppShell({ profileId }: { profileId: string }) {
     setPets(data.pets);
     setMemories(data.memories);
     setAlbums(data.albums);
-    setVaccines(data.vaccines);
     setAppointments(data.appointments);
     setCalendarEvents(data.calendarEvents);
     // Every write refetches (following a pet, saving a memory…), so this runs while another
@@ -445,8 +436,8 @@ function AppShell({ profileId }: { profileId: string }) {
     [petToEdit, remote.refetch]
   );
 
-  // Vaccines and turnos are written, then applied to local state from the saved row, so the
-  // calendar and the pet profile show the change right away. The refetch only reconciles.
+  // Turnos (vaccinations included) are written, then applied to local state from the saved row,
+  // so the calendar and the pet profile show the change right away. The refetch only reconciles.
   const handleSaveAppointment = useCallback(
     async (draft: AppointmentDraft, appointmentId: string | null) => {
       const row = appointmentId
@@ -459,7 +450,7 @@ function AppShell({ profileId }: { profileId: string }) {
         )
       );
       setCalendarEvents((previous) => [
-        ...previous.filter((event) => !(event.type === 'turno' && event.sourceId === row.id)),
+        ...previous.filter((event) => event.sourceId !== row.id),
         appointmentEvent(row),
       ]);
       remote.refetch();
@@ -472,33 +463,7 @@ function AppShell({ profileId }: { profileId: string }) {
       await deleteAppointment(appointmentId);
       setAppointments((previous) => previous.filter((item) => item.id !== appointmentId));
       setCalendarEvents((previous) =>
-        previous.filter((event) => !(event.type === 'turno' && event.sourceId === appointmentId))
-      );
-      remote.refetch();
-    },
-    [remote.refetch]
-  );
-
-  const handleSaveVaccine = useCallback(
-    async (draft: VaccineDraft, vaccineId: string | null) => {
-      const row = vaccineId ? await updateVaccine(vaccineId, draft) : await createVaccine(draft);
-      const saved = toVaccine(row);
-      setVaccines((previous) => [...previous.filter((item) => item.id !== saved.id), saved]);
-      setCalendarEvents((previous) => [
-        ...previous.filter((event) => !(event.type === 'vacuna' && event.sourceId === row.id)),
-        ...vaccineEvents(row),
-      ]);
-      remote.refetch();
-    },
-    [remote.refetch]
-  );
-
-  const handleDeleteVaccine = useCallback(
-    async (vaccineId: string) => {
-      await deleteVaccine(vaccineId);
-      setVaccines((previous) => previous.filter((item) => item.id !== vaccineId));
-      setCalendarEvents((previous) =>
-        previous.filter((event) => !(event.type === 'vacuna' && event.sourceId === vaccineId))
+        previous.filter((event) => event.sourceId !== appointmentId)
       );
       remote.refetch();
     },
@@ -682,7 +647,6 @@ function AppShell({ profileId }: { profileId: string }) {
             pet={currentPet!}
             memories={memories}
             albums={albums}
-            vaccines={vaccines}
             appointments={appointments}
             onBack={() => setScreen(petProfileReturn)}
             onFollowToggle={handleFollowToggle}
@@ -696,8 +660,6 @@ function AppShell({ profileId }: { profileId: string }) {
             onOpenOwnerProfile={openOwnerProfile}
             onSaveAppointment={handleSaveAppointment}
             onDeleteAppointment={handleDeleteAppointment}
-            onSaveVaccine={handleSaveVaccine}
-            onDeleteVaccine={handleDeleteVaccine}
             onCreateAlbum={handleCreateAlbum}
             onToggleMemoryInAlbum={handleToggleMemoryInAlbum}
             onDelete={handleRequestDelete}
@@ -772,10 +734,7 @@ function AppShell({ profileId }: { profileId: string }) {
           <CalendarScreen
             pets={myPets}
             events={myCalendarEvents}
-            vaccines={vaccines}
             appointments={appointments}
-            onSaveVaccine={handleSaveVaccine}
-            onDeleteVaccine={handleDeleteVaccine}
             onSaveAppointment={handleSaveAppointment}
             onDeleteAppointment={handleDeleteAppointment}
           />

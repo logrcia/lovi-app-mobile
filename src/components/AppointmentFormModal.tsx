@@ -27,8 +27,10 @@ interface AppointmentFormModalProps {
   /** Edits this appointment when present; creates one otherwise. */
   appointment: Appointment | null;
   initialPetId?: string;
-  /** Day tapped in the calendar, `YYYY-MM-DD`. */
+  /** Day selected in the calendar, `YYYY-MM-DD`. The owner can change it. */
   initialDate?: string;
+  /** Type for a new turno, e.g. 'vacunación' from the pet's vaccine record. */
+  initialType?: AppointmentType;
   onSave: (draft: AppointmentDraft, appointmentId: string | null) => Promise<void>;
   onDelete: (appointmentId: string) => Promise<void>;
 }
@@ -43,6 +45,7 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   appointment,
   initialPetId,
   initialDate,
+  initialType,
   onSave,
   onDelete,
 }) => {
@@ -52,6 +55,7 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   const [date, setDate] = React.useState('');
   const [time, setTime] = React.useState('');
   const [location, setLocation] = React.useState('');
+  const [notes, setNotes] = React.useState('');
   const [saving, setSaving] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const [error, setError] = React.useState<{ field: FieldKey | null; message: string } | null>(null);
@@ -64,35 +68,48 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
     if (!opening) return;
     setPetId(appointment?.petId ?? initialPetId ?? (pets.length === 1 ? pets[0].id : ''));
     setTitle(appointment?.title ?? '');
-    setType(appointment?.type ?? 'veterinario');
-    setDate(appointment?.date ?? (initialDate && initialDate >= todayIso() ? initialDate : ''));
+    setType(appointment?.type ?? initialType ?? 'veterinario');
+    setDate(appointment?.date ?? initialDate ?? todayIso());
     setTime(appointment?.time ?? '');
     setLocation(appointment?.location ?? '');
+    setNotes(appointment?.notes ?? '');
     setSaving(false);
     setDeleting(false);
     setError(null);
-  }, [isOpen, appointment, initialPetId, initialDate, pets]);
+  }, [isOpen, appointment, initialPetId, initialDate, initialType, pets]);
 
   const fail = (field: FieldKey | null, message: string) => setError({ field, message });
+  const isVaccination = type === 'vacunación';
 
   const submit = async () => {
     if (saving) return;
     if (!petId) return fail('pet', 'Elegí para qué mascota es el turno.');
-    if (!title.trim()) return fail('title', 'Escribí un motivo, por ejemplo «Control anual».');
-    if (!date) return fail('date', 'Elegí la fecha del turno.');
-    if (!time) return fail('time', 'Elegí la hora del turno.');
+    if (!title.trim()) {
+      return fail(
+        'title',
+        isVaccination
+          ? 'Escribí qué vacuna es, por ejemplo «Antirrábica».'
+          : 'Escribí un motivo, por ejemplo «Control anual».'
+      );
+    }
+    if (!date) return fail('date', 'Elegí la fecha.');
+    if (!time) return fail('time', 'Elegí la hora.');
 
-    // A turno is something coming up. Editing an old one is fine as long as its date and time
-    // stay as they were (for example, to fix the place).
+    // Consultas and peluquería are something coming up. A vaccination can also be a dose that
+    // was already applied, so it may be in the past. Editing an old turno is fine as long as
+    // its date and time stay as they were (for example, to fix the place).
     const unchangedMoment = appointment && appointment.date === date && appointment.time === time;
-    if (!unchangedMoment && isPast(date, time)) {
-      return fail(date < todayIso() ? 'date' : 'time', 'Ese día y horario ya pasaron. Elegí uno futuro.');
+    if (!isVaccination && !unchangedMoment && isPast(date, time)) {
+      return fail(
+        date < todayIso() ? 'date' : 'time',
+        'Ese día y horario ya pasaron. Elegí uno futuro, o elegí «Vacunación» si es una vacuna ya aplicada.'
+      );
     }
 
     setSaving(true);
     setError(null);
     try {
-      await onSave({ petId, title, type, date, time, location }, appointment?.id ?? null);
+      await onSave({ petId, title, type, date, time, location, notes }, appointment?.id ?? null);
       onClose();
     } catch (unknownError) {
       fail(null, unknownError instanceof Error ? unknownError.message : 'No pudimos guardar el turno.');
@@ -123,7 +140,7 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
       onClose={onClose}
       eyebrow={petName ? `agenda de ${petName}` : 'agenda'}
       title={appointment ? 'Editar turno' : 'Agendar turno'}
-      description="Veterinario, peluquería o vacunación: queda en el calendario de la familia."
+      description="Consulta, peluquería o vacunación: queda en el calendario de la familia."
       accent={COLORS.fucsia}
       footer={
         <FormFooter
@@ -171,11 +188,13 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
       </View>
 
       <TextField
-        label="Motivo"
+        label={isVaccination ? 'Vacuna' : 'Motivo'}
         required
         value={title}
         onChangeText={setTitle}
-        placeholder="Ej. Control anual, baño y corte"
+        placeholder={
+          isVaccination ? 'Ej. Antirrábica, Quíntuple, Triple felina' : 'Ej. Control anual, baño y corte'
+        }
         maxLength={80}
         hasError={error?.field === 'title'}
       />
@@ -187,7 +206,7 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
           required
           value={date}
           onChange={setDate}
-          minimumDate={appointment ? undefined : todayIso()}
+          minimumDate={appointment || isVaccination ? undefined : todayIso()}
           hasError={error?.field === 'date'}
         />
         <DateTimeField
@@ -200,12 +219,27 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
         />
       </View>
 
+      {isVaccination ? (
+        <Text style={formStyles.hint}>
+          Si la vacuna ya se aplicó, cargá la fecha en que se dio: queda en su libreta sanitaria.
+        </Text>
+      ) : null}
+
       <TextField
         label="Lugar"
         value={location}
         onChangeText={setLocation}
         placeholder="Opcional: nombre de la veterinaria o dirección"
         maxLength={120}
+      />
+
+      <TextField
+        label="Notas"
+        value={notes}
+        onChangeText={setNotes}
+        placeholder={isVaccination ? 'Opcional: lote, dosis, reacciones' : 'Opcional'}
+        multiline
+        maxLength={300}
       />
     </AppModal>
   );

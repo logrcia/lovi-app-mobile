@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { alpha, COLORS, FONTS, INK_WASH, RADIUS, SHADOWS } from '../theme';
 import type { Pet } from '../types';
 
-/** Shared pieces of the vaccine and appointment forms, so both look and behave the same. */
+/** Pieces of the turno form (pet picker, text fields, error banner and footer). */
 
 interface TextFieldProps {
   label: string;

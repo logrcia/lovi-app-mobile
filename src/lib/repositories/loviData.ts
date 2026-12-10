@@ -6,7 +6,6 @@ import type {
   LoviMemory,
   Pet,
   UserProfile,
-  Vaccine,
 } from '../../types';
 import { mediaUrl, supabase } from '../db/client';
 import {
@@ -15,7 +14,6 @@ import {
   type DbMemory,
   type DbPet,
   type DbProfile,
-  type DbVaccine,
 } from '../db/session';
 import { APPOINTMENT_TYPE_LABEL, SPECIES_LABEL } from '../labels';
 import { formatAge } from '../pets/age';
@@ -28,7 +26,6 @@ export interface LoviData {
   pets: Pet[];
   memories: LoviMemory[];
   albums: Album[];
-  vaccines: Vaccine[];
   appointments: Appointment[];
   calendarEvents: CalendarEvent[];
 }
@@ -53,13 +50,6 @@ function parseDateOnly(value: string): Date {
   return new Date(`${value}T00:00:00`);
 }
 
-/** `'2026-11-14'` → `'14 Nov 2026'`, the format the vaccine card already renders. */
-function formatLongDate(value: string | null): string {
-  if (!value) return 'Sin fecha';
-  const date = parseDateOnly(value);
-  return `${pad(date.getDate())} ${MONTHS_SHORT[date.getMonth()]} ${date.getFullYear()}`;
-}
-
 /** `happened_at` / `created_at` → `'Hoy · 11:42'`, computed at render time instead of stored. */
 export function formatMemoryStamp(iso: string): string {
   const date = new Date(iso);
@@ -80,40 +70,12 @@ function formatSeconds(seconds: number | null): string | undefined {
   return `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
 }
 
-/** `'14 Nov 2026'` semantics, derived from `next_due_at`. */
-function vaccineStatus(nextDueAt: string | null): Vaccine['status'] {
-  if (!nextDueAt) return 'Al día';
-
-  const due = parseDateOnly(nextDueAt);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const days = Math.round((due.getTime() - today.getTime()) / 86_400_000);
-  if (days < 0) return 'Para repetir';
-  if (days <= 30) return 'Próxima dosis';
-  return 'Al día';
-}
-
 function localDateString(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 function localTimeString(date: Date): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())} hs`;
-}
-
-/** A `vaccines` row as the pet profile shows it. */
-export function toVaccine(vaccine: DbVaccine): Vaccine {
-  return {
-    id: vaccine.id,
-    petId: vaccine.pet_id,
-    name: vaccine.name,
-    date: formatLongDate(vaccine.next_due_at ?? vaccine.applied_at),
-    status: vaccineStatus(vaccine.next_due_at),
-    notes: vaccine.notes ?? undefined,
-    appliedOn: vaccine.applied_at,
-    nextDueOn: vaccine.next_due_at,
-  };
 }
 
 /** An `appointments` row in local time. */
@@ -127,53 +89,25 @@ export function toAppointment(appointment: DbAppointment): Appointment {
     date: localDateString(startsAt),
     time: `${pad(startsAt.getHours())}:${pad(startsAt.getMinutes())}`,
     location: appointment.location ?? '',
+    notes: appointment.notes ?? undefined,
     isUpcoming: startsAt.getTime() > Date.now(),
   };
 }
 
-/** The calendar entry of a turno. */
+/** The calendar entry of a turno; vaccinations keep their own color and label. */
 export function appointmentEvent(appointment: DbAppointment): CalendarEvent {
   const startsAt = new Date(appointment.starts_at);
+  const isVaccination = appointment.type === 'vaccination';
   return {
     id: `cal-turno-${appointment.id}`,
     petId: appointment.pet_id,
-    type: 'turno',
-    title: appointment.title,
+    type: isVaccination ? 'vacuna' : 'turno',
+    title: isVaccination ? `Vacuna: ${appointment.title}` : appointment.title,
     date: localDateString(startsAt),
     time: localTimeString(startsAt),
     description: appointment.location ?? undefined,
     sourceId: appointment.id,
   };
-}
-
-/** Up to two calendar entries per vaccine: the dose applied and the next one due. */
-export function vaccineEvents(vaccine: DbVaccine): CalendarEvent[] {
-  const events: CalendarEvent[] = [];
-  if (vaccine.applied_at) {
-    events.push({
-      id: `cal-vacuna-aplicada-${vaccine.id}`,
-      petId: vaccine.pet_id,
-      type: 'vacuna',
-      title: `Vacuna aplicada: ${vaccine.name}`,
-      date: vaccine.applied_at,
-      time: 'Todo el día',
-      description: vaccine.notes ?? undefined,
-      sourceId: vaccine.id,
-    });
-  }
-  if (vaccine.next_due_at) {
-    events.push({
-      id: `cal-vacuna-${vaccine.id}`,
-      petId: vaccine.pet_id,
-      type: 'vacuna',
-      title: `Próxima dosis: ${vaccine.name}`,
-      date: vaccine.next_due_at,
-      time: 'Todo el día',
-      description: vaccine.notes ?? undefined,
-      sourceId: vaccine.id,
-    });
-  }
-  return events;
 }
 
 function toUserProfile(profile: DbProfile | undefined, profileId: string): UserProfile {
@@ -195,14 +129,13 @@ function toUserProfile(profile: DbProfile | undefined, profileId: string): UserP
  * calendar are all derived here from rows.
  */
 export async function fetchLoviData(profileId: string): Promise<LoviData> {
-  const [petsResult, profilesResult, followsResult, memoriesResult, albumsResult, vaccinesResult, appointmentsResult, commentsResult, likesResult, likedMemoryIds] =
+  const [petsResult, profilesResult, followsResult, memoriesResult, albumsResult, appointmentsResult, commentsResult, likesResult, likedMemoryIds] =
     await Promise.all([
       supabase.from('pets').select('*').order('name'),
       supabase.from('profiles').select('*'),
       supabase.from('pet_follows').select('follower_id, pet_id'),
       supabase.from('memories').select('*').order('happened_at', { ascending: false }),
       supabase.from('albums').select('*').order('created_at'),
-      supabase.from('vaccines').select('*'),
       supabase.from('appointments').select('*').order('starts_at'),
       // Failure-tolerant on purpose: the comments migration is applied by hand, and the feed
       // must keep loading (with counts at 0) before that table exists.
@@ -221,7 +154,6 @@ export async function fetchLoviData(profileId: string): Promise<LoviData> {
     followsResult.error ??
     memoriesResult.error ??
     albumsResult.error ??
-    vaccinesResult.error ??
     appointmentsResult.error;
 
   if (failure) throw new Error(failure.message);
@@ -231,7 +163,6 @@ export async function fetchLoviData(profileId: string): Promise<LoviData> {
   const follows = followsResult.data ?? [];
   const memories: DbMemory[] = memoriesResult.data ?? [];
   const albums: DbAlbum[] = albumsResult.data ?? [];
-  const vaccines: DbVaccine[] = vaccinesResult.data ?? [];
   const appointments: DbAppointment[] = appointmentsResult.data ?? [];
 
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
@@ -337,14 +268,12 @@ export async function fetchLoviData(profileId: string): Promise<LoviData> {
     };
   });
 
-  const mappedVaccines: Vaccine[] = vaccines.map(toVaccine);
   const mappedAppointments: Appointment[] = appointments.map(toAppointment);
 
-  // The calendar is a view, not a table: appointments + due vaccines + birthdays + memories.
+  // The calendar is a view, not a table: turnos (vaccinations included) + birthdays + memories.
   const currentYear = new Date().getFullYear();
   const calendarEvents: CalendarEvent[] = [
     ...appointments.map(appointmentEvent),
-    ...vaccines.flatMap(vaccineEvents),
     ...pets
       .filter((pet) => pet.birthday)
       .map((pet) => {
@@ -379,7 +308,6 @@ export async function fetchLoviData(profileId: string): Promise<LoviData> {
     pets: mappedPets,
     memories: mappedMemories,
     albums: mappedAlbums,
-    vaccines: mappedVaccines,
     appointments: mappedAppointments,
     calendarEvents,
   };
