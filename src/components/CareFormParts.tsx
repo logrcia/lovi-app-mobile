@@ -93,22 +93,15 @@ export const ErrorBanner: React.FC<{ message: string | null }> = ({ message }) =
     </View>
   ) : null;
 
-/**
- * Save + cancel, and for an existing entry a two-step delete: the first tap asks, the second
- * one deletes. No second modal stacked on top of the form.
- */
+/** Save + cancel at the bottom of the form. */
 export const FormFooter: React.FC<{
   saveLabel: string;
   saving: boolean;
-  deleting: boolean;
+  disabled?: boolean;
   onSave: () => void;
   onCancel: () => void;
-  onDelete?: () => void;
-  deleteLabel?: string;
-}> = ({ saveLabel, saving, deleting, onSave, onCancel, onDelete, deleteLabel = 'Eliminar' }) => {
-  const [confirming, setConfirming] = React.useState(false);
-  const busy = saving || deleting;
-
+}> = ({ saveLabel, saving, disabled = false, onSave, onCancel }) => {
+  const busy = saving || disabled;
   return (
     <>
       <Pressable
@@ -123,28 +116,60 @@ export const FormFooter: React.FC<{
           <Text style={styles.primaryLabel}>{saveLabel}</Text>
         )}
       </Pressable>
-      <View style={styles.secondaryRow}>
-        <Pressable onPress={onCancel} disabled={busy} style={styles.secondary} accessibilityRole="button">
-          <Text style={styles.secondaryLabel}>Cancelar</Text>
-        </Pressable>
-        {onDelete ? (
-          <Pressable
-            onPress={() => (confirming ? onDelete() : setConfirming(true))}
-            disabled={busy}
-            style={[styles.secondary, confirming && styles.deleteConfirm]}
-            accessibilityRole="button"
-          >
-            {deleting ? (
-              <ActivityIndicator color={COLORS.fucsia} />
-            ) : (
-              <Text style={[styles.deleteLabel, confirming && styles.deleteLabelConfirm]}>
-                {confirming ? `Sí, ${deleteLabel.toLowerCase()}` : deleteLabel}
-              </Text>
-            )}
-          </Pressable>
-        ) : null}
-      </View>
+      <Pressable onPress={onCancel} disabled={busy} style={styles.secondary} accessibilityRole="button">
+        <Text style={styles.secondaryLabel}>Cancelar</Text>
+      </Pressable>
     </>
+  );
+};
+
+/**
+ * "Eliminar" at the top right of the form. Two steps so it cannot happen by accident: the
+ * first tap turns it into "¿Eliminar?", the second one deletes.
+ */
+export const DeleteHeaderButton: React.FC<{
+  deleting: boolean;
+  disabled?: boolean;
+  onDelete: () => void;
+  label: string;
+}> = ({ deleting, disabled = false, onDelete, label }) => {
+  const [confirming, setConfirming] = React.useState(false);
+
+  // An unanswered "¿Eliminar?" goes back to normal after a few seconds.
+  React.useEffect(() => {
+    if (!confirming) return;
+    const timer = setTimeout(() => setConfirming(false), 4000);
+    return () => clearTimeout(timer);
+  }, [confirming]);
+
+  return (
+    <Pressable
+      onPress={() => (confirming ? onDelete() : setConfirming(true))}
+      disabled={deleting || disabled}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.deleteButton,
+        confirming && styles.deleteButtonConfirm,
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={confirming ? `Confirmar: ${label}` : label}
+    >
+      {deleting ? (
+        <ActivityIndicator size="small" color={confirming ? COLORS.parchment : COLORS.fucsia} />
+      ) : (
+        <>
+          <Ionicons
+            name="trash-outline"
+            size={15}
+            color={confirming ? COLORS.parchment : COLORS.fucsia}
+          />
+          <Text style={[styles.deleteLabel, confirming && styles.deleteLabelConfirm]}>
+            {confirming ? '¿Eliminar?' : 'Eliminar'}
+          </Text>
+        </>
+      )}
+    </Pressable>
   );
 };
 
@@ -232,10 +257,18 @@ const styles = StyleSheet.create({
     ...SHADOWS.darkGlow,
   },
   primaryLabel: { fontFamily: FONTS.sans, fontSize: 13, fontWeight: '700', color: COLORS.parchment },
-  secondaryRow: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
-  secondary: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: RADIUS.pill },
+  secondary: { alignSelf: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: RADIUS.pill },
   secondaryLabel: { fontFamily: FONTS.sans, fontSize: 12, fontWeight: '600', color: INK_WASH.medium },
-  deleteConfirm: { backgroundColor: alpha(COLORS.fucsia, 0.12) },
-  deleteLabel: { fontFamily: FONTS.sans, fontSize: 12, fontWeight: '600', color: COLORS.fucsia },
-  deleteLabelConfirm: { fontWeight: '700' },
+  deleteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.pill,
+    backgroundColor: alpha(COLORS.fucsia, 0.1),
+  },
+  deleteButtonConfirm: { backgroundColor: COLORS.fucsia },
+  deleteLabel: { fontFamily: FONTS.sans, fontSize: 12, fontWeight: '700', color: COLORS.fucsia },
+  deleteLabelConfirm: { color: COLORS.parchment },
 });

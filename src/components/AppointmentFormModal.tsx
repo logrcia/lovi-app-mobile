@@ -7,7 +7,14 @@ import type { AppointmentDraft } from '../lib/repositories/care';
 import { COLORS } from '../theme';
 import type { Appointment, Pet } from '../types';
 import { AppModal } from './AppModal';
-import { ErrorBanner, FormFooter, formStyles, PetPicker, TextField } from './CareFormParts';
+import {
+  DeleteHeaderButton,
+  ErrorBanner,
+  FormFooter,
+  formStyles,
+  PetPicker,
+  TextField,
+} from './CareFormParts';
 import { DateTimeField } from './DateTimeField';
 
 type AppointmentType = Appointment['type'];
@@ -18,6 +25,9 @@ const TYPE_OPTIONS: ReadonlyArray<{ value: AppointmentType; label: string; icon:
   { value: 'peluquería', label: 'Peluquería', icon: 'cut' },
   { value: 'vacunación', label: 'Vacunación', icon: 'medical' },
 ];
+
+/** Vaccinations only carry a day; they are stored at noon, like the vaccines copied over. */
+const VACCINATION_TIME = '12:00';
 
 interface AppointmentFormModalProps {
   isOpen: boolean;
@@ -35,9 +45,13 @@ interface AppointmentFormModalProps {
   onDelete: (appointmentId: string) => Promise<void>;
 }
 
-type FieldKey = 'pet' | 'title' | 'date' | 'time';
+type FieldKey = 'pet' | 'title' | 'date' | 'time' | 'applied' | 'next' | 'doses';
 
-/** Alta y edición de un turno: veterinario, peluquería o vacunación. */
+/**
+ * Alta y edición de un turno. Consulta and peluquería have a date and a time. Vacunación has
+ * the dose already applied and the next one instead; each filled date becomes its own
+ * vaccination turno, so both show in the calendar and in the pet's vaccine record.
+ */
 export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   isOpen,
   onClose,
@@ -54,11 +68,14 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   const [type, setType] = React.useState<AppointmentType>('veterinario');
   const [date, setDate] = React.useState('');
   const [time, setTime] = React.useState('');
+  const [appliedOn, setAppliedOn] = React.useState('');
+  const [nextDueOn, setNextDueOn] = React.useState('');
   const [location, setLocation] = React.useState('');
   const [notes, setNotes] = React.useState('');
   const [saving, setSaving] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const [error, setError] = React.useState<{ field: FieldKey | null; message: string } | null>(null);
+
 
   // Fill the form once per opening, not on every parent render (that would wipe what is typed).
   const wasOpen = React.useRef(false);
@@ -66,11 +83,18 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
     const opening = isOpen && !wasOpen.current;
     wasOpen.current = isOpen;
     if (!opening) return;
+    const today = todayIso();
+    const startDate = appointment?.date ?? initialDate ?? today;
     setPetId(appointment?.petId ?? initialPetId ?? (pets.length === 1 ? pets[0].id : ''));
     setTitle(appointment?.title ?? '');
     setType(appointment?.type ?? initialType ?? 'veterinario');
-    setDate(appointment?.date ?? initialDate ?? todayIso());
+    setDate(startDate);
     setTime(appointment?.time ?? '');
+    // The edited dose, or the day selected in the calendar, seeds the dose it can be: today or
+    // before is the applied one, later is the next one. Without either, both start empty.
+    const seed = appointment?.date ?? initialDate;
+    setAppliedOn(seed && seed <= today ? seed : '');
+    setNextDueOn(seed && seed > today ? seed : '');
     setLocation(appointment?.location ?? '');
     setNotes(appointment?.notes ?? '');
     setSaving(false);
@@ -81,38 +105,112 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
   const fail = (field: FieldKey | null, message: string) => setError({ field, message });
   const isVaccination = type === 'vacunación';
 
-  const submit = async () => {
-    if (saving) return;
-    if (!petId) return fail('pet', 'Elegí para qué mascota es el turno.');
+  /**
+   * When editing as a vaccination, which of the two doses the existing row is (by its date).
+   * It also covers a turno switched to «Vacunación»: the row is updated, not duplicated.
+   */
+  const editedSlot: 'applied' | 'next' | null =
+    appointment && isVaccination ? (appointment.date <= todayIso() ? 'applied' : 'next') : null;
+
+  /** Checks the form and returns the rows to write, or null after showing what is wrong. */
+  const buildWrites = (): { draft: AppointmentDraft; id: string | null }[] | null => {
+    const today = todayIso();
+    if (!petId) {
+      fail('pet', 'Elegí para qué mascota es.');
+      return null;
+    }
     if (!title.trim()) {
-      return fail(
+      fail(
         'title',
         isVaccination
           ? 'Escribí qué vacuna es, por ejemplo «Antirrábica».'
           : 'Escribí un motivo, por ejemplo «Control anual».'
       );
+      return null;
     }
-    if (!date) return fail('date', 'Elegí la fecha.');
-    if (!time) return fail('time', 'Elegí la hora.');
 
-    // Consultas and peluquería are something coming up. A vaccination can also be a dose that
-    // was already applied, so it may be in the past. Editing an old turno is fine as long as
-    // its date and time stay as they were (for example, to fix the place).
-    const unchangedMoment = appointment && appointment.date === date && appointment.time === time;
-    if (!isVaccination && !unchangedMoment && isPast(date, time)) {
-      return fail(
-        date < todayIso() ? 'date' : 'time',
-        'Ese día y horario ya pasaron. Elegí uno futuro, o elegí «Vacunación» si es una vacuna ya aplicada.'
-      );
+    const base = { petId, title, type, location, notes };
+
+    if (!isVaccination) {
+      if (!date) {
+        fail('date', 'Elegí la fecha.');
+        return null;
+      }
+      if (!time) {
+        fail('time', 'Elegí la hora.');
+        return null;
+      }
+      // Editing an old turno is fine as long as its date and time stay as they were.
+      const unchangedMoment = appointment && appointment.date === date && appointment.time === time;
+      if (!unchangedMoment && isPast(date, time)) {
+        fail(date < today ? 'date' : 'time', 'Ese día y horario ya pasaron. Elegí uno futuro.');
+        return null;
+      }
+      return [{ draft: { ...base, date, time }, id: appointment?.id ?? null }];
     }
+
+    if (!appliedOn && !nextDueOn) {
+      fail('doses', 'Cargá al menos una fecha: la dosis aplicada o la próxima.');
+      return null;
+    }
+    if (editedSlot === 'applied' && !appliedOn) {
+      fail('applied', 'Esta vacuna tiene una dosis aplicada. Para borrarla, usá «Eliminar».');
+      return null;
+    }
+    if (editedSlot === 'next' && !nextDueOn) {
+      fail('next', 'Esta vacuna tiene una próxima dosis. Para borrarla, usá «Eliminar».');
+      return null;
+    }
+    if (appliedOn && appliedOn > today) {
+      fail(
+        'applied',
+        'La dosis aplicada no puede tener fecha futura. Si todavía no se dio, cargala como próxima dosis.'
+      );
+      return null;
+    }
+    if (nextDueOn && nextDueOn < today) {
+      fail('next', 'La próxima dosis tiene que ser de hoy en adelante.');
+      return null;
+    }
+    if (appliedOn && nextDueOn && nextDueOn <= appliedOn) {
+      fail('next', 'La próxima dosis tiene que ser después de la dosis aplicada.');
+      return null;
+    }
+
+    // An existing dose that keeps its day keeps its stored time.
+    const timeFor = (day: string) =>
+      appointment && appointment.date === day ? appointment.time : VACCINATION_TIME;
+
+    const writes: { draft: AppointmentDraft; id: string | null }[] = [];
+    if (appliedOn) {
+      writes.push({
+        draft: { ...base, date: appliedOn, time: timeFor(appliedOn) },
+        id: editedSlot === 'applied' && appointment ? appointment.id : null,
+      });
+    }
+    if (nextDueOn) {
+      writes.push({
+        draft: { ...base, date: nextDueOn, time: timeFor(nextDueOn) },
+        id: editedSlot === 'next' && appointment ? appointment.id : null,
+      });
+    }
+    return writes;
+  };
+
+  const submit = async () => {
+    if (saving) return;
+    const writes = buildWrites();
+    if (!writes) return;
 
     setSaving(true);
     setError(null);
     try {
-      await onSave({ petId, title, type, date, time, location, notes }, appointment?.id ?? null);
+      for (const write of writes) {
+        await onSave(write.draft, write.id);
+      }
       onClose();
     } catch (unknownError) {
-      fail(null, unknownError instanceof Error ? unknownError.message : 'No pudimos guardar el turno.');
+      fail(null, unknownError instanceof Error ? unknownError.message : 'No pudimos guardar.');
     } finally {
       setSaving(false);
     }
@@ -126,7 +224,7 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
       await onDelete(appointment.id);
       onClose();
     } catch (unknownError) {
-      fail(null, unknownError instanceof Error ? unknownError.message : 'No pudimos eliminar el turno.');
+      fail(null, unknownError instanceof Error ? unknownError.message : 'No pudimos eliminarlo.');
     } finally {
       setDeleting(false);
     }
@@ -139,18 +237,26 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
       visible={isOpen}
       onClose={onClose}
       eyebrow={petName ? `agenda de ${petName}` : 'agenda'}
-      title={appointment ? 'Editar turno' : 'Agendar turno'}
+      title={appointment ? (isVaccination ? 'Editar vacuna' : 'Editar turno') : 'Agendar turno'}
       description="Consulta, peluquería o vacunación: queda en el calendario de la familia."
       accent={COLORS.fucsia}
+      headerAction={
+        appointment ? (
+          <DeleteHeaderButton
+            deleting={deleting}
+            disabled={saving}
+            onDelete={() => void remove()}
+            label={isVaccination ? 'Eliminar vacuna' : 'Eliminar turno'}
+          />
+        ) : undefined
+      }
       footer={
         <FormFooter
-          saveLabel={appointment ? 'Guardar cambios' : 'Agendar turno'}
+          saveLabel={appointment ? 'Guardar cambios' : isVaccination ? 'Guardar vacuna' : 'Agendar turno'}
           saving={saving}
-          deleting={deleting}
+          disabled={deleting}
           onSave={() => void submit()}
           onCancel={onClose}
-          onDelete={appointment ? () => void remove() : undefined}
-          deleteLabel="Eliminar turno"
         />
       }
     >
@@ -168,7 +274,10 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
             return (
               <Pressable
                 key={option.value}
-                onPress={() => setType(option.value)}
+                onPress={() => {
+                  setType(option.value);
+                  setError(null);
+                }}
                 style={[formStyles.chip, active && formStyles.chipActive]}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: active }}
@@ -199,31 +308,54 @@ export const AppointmentFormModal: React.FC<AppointmentFormModalProps> = ({
         hasError={error?.field === 'title'}
       />
 
-      <View style={formStyles.row}>
-        <DateTimeField
-          label="Fecha"
-          mode="date"
-          required
-          value={date}
-          onChange={setDate}
-          minimumDate={appointment || isVaccination ? undefined : todayIso()}
-          hasError={error?.field === 'date'}
-        />
-        <DateTimeField
-          label="Hora"
-          mode="time"
-          required
-          value={time}
-          onChange={setTime}
-          hasError={error?.field === 'time'}
-        />
-      </View>
-
       {isVaccination ? (
-        <Text style={formStyles.hint}>
-          Si la vacuna ya se aplicó, cargá la fecha en que se dio: queda en su libreta sanitaria.
-        </Text>
-      ) : null}
+        <>
+          <View style={formStyles.row}>
+            <DateTimeField
+              label="Dosis aplicada"
+              mode="date"
+              value={appliedOn}
+              onChange={setAppliedOn}
+              maximumDate={todayIso()}
+              clearable={editedSlot !== 'applied'}
+              hasError={error?.field === 'applied' || error?.field === 'doses'}
+            />
+            <DateTimeField
+              label="Próxima dosis"
+              mode="date"
+              value={nextDueOn}
+              onChange={setNextDueOn}
+              minimumDate={todayIso()}
+              clearable={editedSlot !== 'next'}
+              hasError={error?.field === 'next' || error?.field === 'doses'}
+            />
+          </View>
+          <Text style={formStyles.hint}>
+            Las dos son opcionales, pero tiene que haber al menos una. Cada fecha queda en el
+            calendario y en la libreta sanitaria.
+          </Text>
+        </>
+      ) : (
+        <View style={formStyles.row}>
+          <DateTimeField
+            label="Fecha"
+            mode="date"
+            required
+            value={date}
+            onChange={setDate}
+            minimumDate={appointment ? undefined : todayIso()}
+            hasError={error?.field === 'date'}
+          />
+          <DateTimeField
+            label="Hora"
+            mode="time"
+            required
+            value={time}
+            onChange={setTime}
+            hasError={error?.field === 'time'}
+          />
+        </View>
+      )}
 
       <TextField
         label="Lugar"
