@@ -358,34 +358,6 @@ export const UserProfileScreen: React.FC<UserProfileScreenProps> = ({
                 accessibilityLabel="Recordatorios de turnos y vacunas"
               />
             </View>
-
-            <View style={[styles.settingsRow, styles.settingsRowDivided]}>
-              <View style={[styles.followingIcon, styles.reminderIcon]}>
-                <Ionicons name="mail-outline" size={16} color={COLORS.fucsia} />
-              </View>
-              <View style={styles.followingCopy}>
-                <Text
-                  style={[styles.followingTitle, !reminderSettings.enabled && styles.settingsDisabled]}
-                >
-                  Recibirlos también por mail
-                </Text>
-                <Text style={styles.followingSubtitle}>
-                  {reminderSettings.enabled
-                    ? 'Un mail al mail de tu cuenta, con el mismo aviso.'
-                    : 'Activá los recordatorios para poder recibirlos por mail.'}
-                </Text>
-              </View>
-              <Switch
-                value={reminderSettings.enabled && reminderSettings.emailsEnabled}
-                disabled={!reminderSettings.enabled}
-                onValueChange={(emailsEnabled) =>
-                  onChangeReminderSettings({ ...reminderSettings, emailsEnabled })
-                }
-                trackColor={{ true: COLORS.fucsia, false: alpha(COLORS.ink, 0.2) }}
-                thumbColor={COLORS.parchment}
-                accessibilityLabel="Recibir recordatorios por mail"
-              />
-            </View>
           </View>
         ) : null}
 
@@ -542,13 +514,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingVertical: 14,
-  },
-  settingsRowDivided: {
-    borderTopWidth: 1,
-    borderTopColor: alpha(COLORS.ink, 0.08),
-  },
-  settingsDisabled: {
-    color: alpha(COLORS.ink, 0.4),
   },
   reminderIcon: {
     backgroundColor: alpha(COLORS.fucsia, 0.12),
