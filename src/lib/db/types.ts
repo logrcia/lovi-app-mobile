@@ -623,19 +623,16 @@ export type Database = {
       }
       reminder_settings: {
         Row: {
-          emails_enabled: boolean
           enabled: boolean
           profile_id: string
           updated_at: string
         }
         Insert: {
-          emails_enabled?: boolean
           enabled?: boolean
           profile_id: string
           updated_at?: string
         }
         Update: {
-          emails_enabled?: boolean
           enabled?: boolean
           profile_id?: string
           updated_at?: string
