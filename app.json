@@ -47,7 +47,8 @@
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ]
   }
 }

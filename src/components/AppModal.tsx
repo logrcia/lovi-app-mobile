@@ -25,6 +25,8 @@ interface AppModalProps {
   accent?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** Extra control at the top right, next to the close button (e.g. "Eliminar"). */
+  headerAction?: React.ReactNode;
   /**
    * `sheet` (default) slides up from the bottom edge. `center` floats a card in the middle of
    * the screen, for short lists that would otherwise sit low, next to the dock.
@@ -45,6 +47,7 @@ export const AppModal: React.FC<AppModalProps> = ({
   accent = COLORS.fucsia,
   children,
   footer,
+  headerAction,
   placement = 'sheet',
 }) => {
   const insets = useSafeAreaInsets();
@@ -81,6 +84,8 @@ export const AppModal: React.FC<AppModalProps> = ({
               <Text style={[TEXT.headline, styles.title]}>{title}</Text>
               {description ? <Text style={[TEXT.body, styles.description]}>{description}</Text> : null}
             </View>
+
+            {headerAction}
 
             <Pressable
               onPress={onClose}

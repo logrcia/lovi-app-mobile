@@ -66,15 +66,6 @@ export interface Album {
   memoriesCount: number;
 }
 
-export interface Vaccine {
-  id: string;
-  petId: string;
-  name: string;
-  date: string;
-  status: 'Al día' | 'Próxima dosis' | 'Para repetir';
-  notes?: string;
-}
-
 export interface Appointment {
   id: string;
   petId: string;
@@ -83,6 +74,7 @@ export interface Appointment {
   date: string; // YYYY-MM-DD
   time: string;
   location: string;
+  notes?: string;
   isUpcoming: boolean;
 }
 
@@ -94,6 +86,8 @@ export interface CalendarEvent {
   date: string; // YYYY-MM-DD
   time?: string;
   description?: string;
+  /** The appointment behind a 'turno' or 'vacuna' entry, to edit or delete it. */
+  sourceId?: string;
 }
 
 /** Screens reachable from the floating dock. */

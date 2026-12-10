@@ -23,10 +23,19 @@ import { useSponsoredAds } from './src/lib/hooks/useSponsoredAds';
 import { useUnreadNotifications } from './src/lib/hooks/useUnreadNotifications';
 import { fetchAccountRole, type AccountRole } from './src/lib/repositories/accountRole';
 import { createAlbum, setMemoryAlbum, type NewAlbumDraft } from './src/lib/repositories/albums';
-import { createAppointment, createVaccine } from './src/lib/repositories/care';
+import {
+  createAppointment,
+  deleteAppointment,
+  updateAppointment,
+  type AppointmentDraft,
+} from './src/lib/repositories/care';
 import { setPetFollowing } from './src/lib/repositories/follows';
 import { setMemoryLiked } from './src/lib/repositories/likes';
-import { EMPTY_AVATAR } from './src/lib/repositories/loviData';
+import {
+  appointmentEvent,
+  EMPTY_AVATAR,
+  toAppointment,
+} from './src/lib/repositories/loviData';
 import { createMemory, deleteMemory, type NewMemoryDraft } from './src/lib/repositories/memories';
 import { createPet, updatePet } from './src/lib/repositories/pets';
 import { AuthScreen } from './src/screens/AuthScreen';
@@ -51,42 +60,7 @@ import type {
   Pet,
   ScreenType,
   UserProfile,
-  Vaccine,
 } from './src/types';
-
-const MONTHS_ES: Record<string, number> = {
-  ene: 0,
-  feb: 1,
-  mar: 2,
-  abr: 3,
-  may: 4,
-  jun: 5,
-  jul: 6,
-  ago: 7,
-  sep: 8,
-  oct: 9,
-  nov: 10,
-  dic: 11,
-};
-
-/** Parses the '14 Nov 2026' format used by the vaccine form into YYYY-MM-DD. */
-function parseDesignDate(input: string): string | null {
-  const match = input.trim().match(/^(\d{1,2})\s+([A-Za-zÁÉÍÓÚáéíóú]{3,})\.?\s+(\d{4})$/);
-  if (!match) return null;
-
-  const day = Number(match[1]);
-  const month = MONTHS_ES[match[2].slice(0, 3).toLowerCase()];
-  if (month === undefined || day < 1 || day > 31) return null;
-
-  return `${match[3]}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-/** The vaccine form promises both formats: '15 Nov 2026' and '2026-11-15'. */
-function parseVaccineDate(input: string): string | null {
-  const trimmed = input.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-  return parseDesignDate(trimmed);
-}
 
 /**
  * How often Explore re-reads the database while it is the active tab. The full dataset is nine
@@ -108,7 +82,6 @@ function AppShell({ profileId }: { profileId: string }) {
   const [pets, setPets] = useState<Pet[]>([]);
   const [memories, setMemories] = useState<LoviMemory[]>([]);
   const [albums, setAlbums] = useState<Album[]>([]);
-  const [vaccines, setVaccines] = useState<Vaccine[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
 
@@ -172,7 +145,6 @@ function AppShell({ profileId }: { profileId: string }) {
     setPets(data.pets);
     setMemories(data.memories);
     setAlbums(data.albums);
-    setVaccines(data.vaccines);
     setAppointments(data.appointments);
     setCalendarEvents(data.calendarEvents);
     // Every write refetches (following a pet, saving a memory…), so this runs while another
@@ -464,38 +436,35 @@ function AppShell({ profileId }: { profileId: string }) {
     [petToEdit, remote.refetch]
   );
 
+  // Turnos (vaccinations included) are written, then applied to local state from the saved row,
+  // so the calendar and the pet profile show the change right away. The refetch only reconciles.
   const handleSaveAppointment = useCallback(
-    async (draft: Omit<Appointment, 'id' | 'isUpcoming'>) => {
-      await createAppointment({
-        petId: draft.petId,
-        title: draft.title,
-        type: draft.type,
-        date: draft.date,
-        time: draft.time,
-        location: draft.location,
-      });
-
+    async (draft: AppointmentDraft, appointmentId: string | null) => {
+      const row = appointmentId
+        ? await updateAppointment(appointmentId, draft)
+        : await createAppointment(draft);
+      const saved = toAppointment(row);
+      setAppointments((previous) =>
+        [...previous.filter((item) => item.id !== saved.id), saved].sort((a, b) =>
+          `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)
+        )
+      );
+      setCalendarEvents((previous) => [
+        ...previous.filter((event) => event.sourceId !== row.id),
+        appointmentEvent(row),
+      ]);
       remote.refetch();
     },
     [remote.refetch]
   );
 
-  const handleSaveVaccine = useCallback(
-    async (draft: Omit<Vaccine, 'id'>) => {
-      const date = parseVaccineDate(draft.date);
-
-      if (!date) {
-        throw new Error('Escribí la fecha como "15 Nov 2026" o 2026-11-15.');
-      }
-
-      await createVaccine({
-        petId: draft.petId,
-        name: draft.name,
-        date,
-        status: draft.status,
-        notes: draft.notes,
-      });
-
+  const handleDeleteAppointment = useCallback(
+    async (appointmentId: string) => {
+      await deleteAppointment(appointmentId);
+      setAppointments((previous) => previous.filter((item) => item.id !== appointmentId));
+      setCalendarEvents((previous) =>
+        previous.filter((event) => event.sourceId !== appointmentId)
+      );
       remote.refetch();
     },
     [remote.refetch]
@@ -678,7 +647,6 @@ function AppShell({ profileId }: { profileId: string }) {
             pet={currentPet!}
             memories={memories}
             albums={albums}
-            vaccines={vaccines}
             appointments={appointments}
             onBack={() => setScreen(petProfileReturn)}
             onFollowToggle={handleFollowToggle}
@@ -691,7 +659,7 @@ function AppShell({ profileId }: { profileId: string }) {
             onSelectPet={openPetProfile}
             onOpenOwnerProfile={openOwnerProfile}
             onSaveAppointment={handleSaveAppointment}
-            onSaveVaccine={handleSaveVaccine}
+            onDeleteAppointment={handleDeleteAppointment}
             onCreateAlbum={handleCreateAlbum}
             onToggleMemoryInAlbum={handleToggleMemoryInAlbum}
             onDelete={handleRequestDelete}
@@ -762,7 +730,15 @@ function AppShell({ profileId }: { profileId: string }) {
         );
 
       case 'calendar':
-        return <CalendarScreen pets={myPets} events={myCalendarEvents} />;
+        return (
+          <CalendarScreen
+            pets={myPets}
+            events={myCalendarEvents}
+            appointments={appointments}
+            onSaveAppointment={handleSaveAppointment}
+            onDeleteAppointment={handleDeleteAppointment}
+          />
+        );
 
       case 'userProfile':
         return (
